@@ -12,7 +12,7 @@ deep analysis that finds what keyword scanners miss, all running locally in your
 
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-772%20passing-2ea043)
+![Tests](https://img.shields.io/badge/tests-775%20passing-2ea043)
 ![PDFiD parity](https://img.shields.io/badge/pdfid.py%200.2.10-parity%20verified-0b7a6e)
 ![No backend](https://img.shields.io/badge/backend-none-6e7781)
 ![License MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -80,7 +80,7 @@ All screenshots are taken from the production build, scanning harmless sample an
 
 | Start page                                                                                                                    | Clean result                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| <img src="docs/screenshots/landing.png" alt="Start page with a page-shaped drop zone, sample files and privacy notice" />     | <img src="docs/screenshots/results-clean.png" alt="Result for a clean document: no configured suspicious indicators detected" />     |
+| <img src="docs/screenshots/landing.png" alt="Start page with the drop zone and an example of a scanned file" />               | <img src="docs/screenshots/results-clean.png" alt="Result for a clean document: no configured suspicious indicators detected" />     |
 | **Keyword counts with danger rows**                                                                                           | **Resolved actions and script patterns**                                                                                             |
 | <img src="docs/screenshots/keyword-table.png" alt="Keyword table with /JS, /JavaScript and /OpenAction highlighted in red" /> | <img src="docs/screenshots/actions-and-scripts.png" alt="Actions and scripts section showing an automatic JavaScript open action" /> |
 
@@ -251,7 +251,7 @@ changes with `npm run build && npm run preview`.
 
 ## Testing and quality
 
-- **772 tests** (Vitest + React Testing Library) pass, plus 2 live pdfid.py tests that run only
+- **775 tests** (Vitest + React Testing Library) pass, plus 2 live pdfid.py tests that run only
   when `PDFID_PY` is set: unit tests for every engine module, integration tests through the real
   worker handler, component and full-flow tests in jsdom, and the recorded pdfid.py parity suite.
 - Benign synthetic fixtures built byte by byte; no real malware is used or committed.
@@ -288,7 +288,7 @@ The only runtime dependencies are `react` and `react-dom`. The interface is set 
 ```text
 src/
 ├── app/                        App shell and styles
-├── components/                 layout · upload (drop zone, samples) · scanner · results · batch · icons
+├── components/                 brand · landing · layout · upload (drop zone, samples) · scanner · results · batch · icons
 ├── config/                     size and time limits
 ├── features/
 │   ├── pdf-analysis/

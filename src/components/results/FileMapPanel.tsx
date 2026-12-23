@@ -44,6 +44,7 @@ export function FileMapPanel({ map, interpretations, highRisk }: FileMapPanelPro
         highRisk={highRisk}
         selected={selected}
         label="Map of the file, drawn as a page"
+        sweep
       />
       <figcaption id="map-caption">The file from first byte to last, read like a page.</figcaption>
       {keywords.length > 0 && (

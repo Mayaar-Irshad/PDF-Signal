@@ -39,6 +39,8 @@ interface FileMapViewProps {
   readonly selected?: string | null;
   /** Description for assistive technology; without it the picture is decorative. */
   readonly label?: string;
+  /** Let a scan line pass over the page once when it appears. */
+  readonly sweep?: boolean;
 }
 
 const TONE_ORDER: Record<MarkerTone, number> = { context: 0, review: 1, caution: 2, danger: 3 };
@@ -53,6 +55,7 @@ export function FileMapView({
   highRisk,
   selected = null,
   label,
+  sweep = false,
 }: FileMapViewProps) {
   const width = map.columns * CELL + 2 * MARGIN;
   const height = map.rows * CELL + 2 * MARGIN;
@@ -65,7 +68,7 @@ export function FileMapView({
 
   return (
     <svg
-      className="file-map"
+      className={sweep ? 'file-map file-map--sweep' : 'file-map'}
       viewBox={`0 0 ${width} ${height}`}
       focusable="false"
       {...(label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
@@ -86,6 +89,12 @@ export function FileMapView({
           height={CELL + 2.5}
         />
       ))}
+      {sweep && (
+        <g className="file-map__beam">
+          <rect className="file-map__trail" y={-46} width={width} height={46} />
+          <rect className="file-map__line" y={-1.5} width={width} height={2.5} />
+        </g>
+      )}
     </svg>
   );
 }
