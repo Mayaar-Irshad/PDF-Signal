@@ -11,6 +11,7 @@ export interface AnalyzeOptions extends ScanOptions {
 
 const FAILED_DEEP_SCAN: DeepScanResult = {
   status: 'failed',
+  limitReached: false,
   durationMs: 0,
   objectsIndexed: 0,
   objectStreams: 0,

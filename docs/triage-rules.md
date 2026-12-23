@@ -1,7 +1,7 @@
 # Triage rules
 
 The assessment (`src/features/pdf-analysis/assessment/assessIndicators.ts`, rules version
-2.1.0) is a fixed, deterministic set of rules. It is not a machine-learning model, and its level
+2.2.0) is a fixed, deterministic set of rules. It is not a machine-learning model, and its level
 is not a probability of maliciousness. Keyword counts include occurrences that the deep analysis
 found inside compressed object streams.
 
@@ -15,7 +15,7 @@ found inside compressed object streams.
 | High risk | An attachment with a program or script file type (`.exe`, `.js`, `.vbs`, …), including double extensions and names disguised with direction-reversing characters                                   |
 | High risk | An action that opens a network file share (`\\server\share`, `smb:`, `file://host`) without a click, which can leak Windows credentials (as in CVE-2018-4993)                                      |
 | Priority  | Document-level JavaScript (`/Names /JavaScript`), which runs when the document opens                                                                                                               |
-| Priority  | Any keyword written with `#xx` escapes                                                                                                                                                             |
+| Priority  | Any keyword written with `#xx` escapes, also inside object streams                                                                                                                                 |
 | Priority  | A clicked link or action that points to a network share, or uses a `javascript:`, `vbscript:` or `data:` address                                                                                   |
 | Priority  | A stream that expands beyond the inspection limit (a possible decompression bomb)                                                                                                                  |
 | Priority  | Fallback when actions cannot be fully resolved: JavaScript or `/Launch` together with `/OpenAction` or `/AA`                                                                                       |
@@ -25,6 +25,7 @@ found inside compressed object streams.
 | Review    | Attached archives (`.zip`, `.iso`, …) or macro-capable Office documents                                                                                                                            |
 | Review    | `/JS`, `/JavaScript`, `/Launch`, `/EmbeddedFile` or `/RichMedia` found only inside compressed object streams                                                                                       |
 | Review    | Object streams that could not be fully inspected (decode failure, size or count limit)                                                                                                             |
+| Review    | A deep analysis that stopped at a size, count or time limit before checking everything                                                                                                             |
 | Review    | `obj` ≠ `endobj`, `stream` ≠ `endstream`; `%PDF` not at byte 0; non-whitespace data after the last `%%EOF`                                                                                         |
 | Context   | `/AcroForm`, `/ObjStm`, `/Encrypt`; `/OpenAction` or `/AA` that only navigate; several or no `%%EOF` markers; truncation; malformed escapes; unpublished header versions                           |
 
@@ -34,6 +35,11 @@ Resolved actions replace the keyword-combination fallback only when the deep ana
 completed without hitting a limit, every `/OpenAction` and `/AA` the keyword scan counted was
 found, every reference resolved, and every action has a known type. Otherwise the fallback stays
 active, so a document that defeats the deep analysis is still judged on its keywords.
+
+Objects are found the way lenient readers find them: with comments or leading zeros in the object
+header, inside uncompressed streams, strings and comments (a cross-reference entry can point
+there), and in dictionaries written directly in the trailer. As a consequence, a script or action
+inside an uncompressed attached PDF also counts.
 
 Every definition of an object is analysed. When a PDF defines the same object more than once
 (incremental updates, or a decoy placed after the real object), the most dangerous

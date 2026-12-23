@@ -219,6 +219,8 @@ export interface HiddenKeywordCount {
 export interface DeepScanResult {
   /** `complete`, `partial` (a limit, failure or missing browser feature) or `failed`. */
   readonly status: 'complete' | 'partial' | 'failed';
+  /** True when a size, count or time limit left part of the document unexamined. */
+  readonly limitReached: boolean;
   readonly durationMs: number;
   readonly objectsIndexed: number;
   readonly objectStreams: number;

@@ -12,7 +12,7 @@ import { analyzePdfHeader } from './analyzePdfHeader';
 import { COLORS_COUNTER, PDFID_KEYWORDS, PDFID_REFERENCE_VERSION } from './pdfidKeywords';
 import { scanKeywords, type KeywordScanOutput } from './scanKeywords';
 
-export const ENGINE_VERSION = '1.2.0';
+export const ENGINE_VERSION = '1.3.0';
 
 export const ENGINE_INFO: EngineInfo = {
   name: 'PDF Signal PDFiD-compatible engine',
@@ -142,7 +142,7 @@ function compatibilityNotes(header: HeaderAnalysis, scan: KeywordScanOutput | nu
       'PDFiD 0.2.10 would stop with a ValueError on a /Colors value containing superscript digits. PDF Signal does not count that value.',
     );
   }
-  if (scan !== null && scan.entropy.totalBytes === 0) {
+  if (scan?.entropy.totalBytes === 0) {
     notes.push(
       'PDFiD 0.2.10 would stop with a ZeroDivisionError when computing entropy for empty data. PDF Signal reports the entropy as unavailable.',
     );

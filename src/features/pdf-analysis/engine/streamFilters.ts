@@ -1,4 +1,5 @@
 import { hexDigitValue, isPdfWhitespace } from './byteUtils';
+import { inflateTolerant } from './inflate';
 import type { PdfValue } from './pdfObjects';
 
 /**
@@ -20,15 +21,25 @@ export interface DecodeResult {
   readonly status: DecodeStatus;
 }
 
-const FILTER_ALIASES: Readonly<Record<string, string>> = {
-  Fl: 'FlateDecode',
-  AHx: 'ASCIIHexDecode',
-  A85: 'ASCII85Decode',
-  RL: 'RunLengthDecode',
-  LZW: 'LZWDecode',
-  CCF: 'CCITTFaxDecode',
-  DCT: 'DCTDecode',
-};
+// A Map, because names come from the file: an object lookup would also find inherited
+// properties such as "constructor".
+const FILTER_ALIASES: ReadonlyMap<string, string> = new Map([
+  ['Fl', 'FlateDecode'],
+  ['AHx', 'ASCIIHexDecode'],
+  ['A85', 'ASCII85Decode'],
+  ['RL', 'RunLengthDecode'],
+  ['LZW', 'LZWDecode'],
+  ['CCF', 'CCITTFaxDecode'],
+  ['DCT', 'DCTDecode'],
+]);
+
+/** Row prediction applied before compression (`/DecodeParms`). */
+export interface PredictorParams {
+  readonly predictor: number;
+  readonly colors: number;
+  readonly bitsPerComponent: number;
+  readonly columns: number;
+}
 
 /** Normalized filter names from a stream dictionary's /Filter entry. */
 export function filtersOf(filter: PdfValue | undefined): string[] {
@@ -37,7 +48,7 @@ export function filtersOf(filter: PdfValue | undefined): string[] {
   }
   const names = filter.type === 'array' ? filter.items : [filter];
   return names.flatMap((item) =>
-    item.type === 'name' ? [FILTER_ALIASES[item.value] ?? item.value] : [],
+    item.type === 'name' ? [FILTER_ALIASES.get(item.value) ?? item.value] : [],
   );
 }
 
@@ -85,8 +96,9 @@ export async function inflateBounded(data: Uint8Array, maxBytes: number): Promis
       total += value.length;
     }
   } catch {
-    // Corrupt data or trailing garbage: keep whatever was decoded before the error.
-    return { bytes: concat(chunks, total), status: total > 0 ? 'partial' : 'failed' };
+    // Corrupt data or trailing garbage. The browser may have dropped output it had already
+    // decoded, so decode again and keep everything up to the error.
+    return inflateTolerant(data, maxBytes);
   }
 }
 
@@ -189,14 +201,88 @@ export function decodeRunLength(data: Uint8Array, maxBytes: number): DecodeResul
   return { bytes: concat(chunks, total), status: 'ok' };
 }
 
+function isIntegerBetween(value: number, minimum: number, maximum: number): boolean {
+  return Number.isInteger(value) && value >= minimum && value <= maximum;
+}
+
+function paeth(left: number, up: number, upLeft: number): number {
+  const estimate = left + up - upLeft;
+  const toLeft = Math.abs(estimate - left);
+  const toUp = Math.abs(estimate - up);
+  const toUpLeft = Math.abs(estimate - upLeft);
+  if (toLeft <= toUp && toLeft <= toUpLeft) {
+    return left;
+  }
+  return toUp <= toUpLeft ? up : upLeft;
+}
+
+/** Reverses a PNG (10 and up) or 8-bit TIFF (2) predictor; null when it is not supported. */
+export function undoPredictor(data: Uint8Array, params: PredictorParams): Uint8Array | null {
+  const { predictor, colors, bitsPerComponent, columns } = params;
+  if (predictor === 1) {
+    return data;
+  }
+  if (
+    !isIntegerBetween(colors, 1, 64) ||
+    ![1, 2, 4, 8, 16].includes(bitsPerComponent) ||
+    !isIntegerBetween(columns, 1, 2 ** 24)
+  ) {
+    return null;
+  }
+  const pixelBytes = Math.max(1, Math.ceil((colors * bitsPerComponent) / 8));
+  const rowBytes = Math.ceil((columns * colors * bitsPerComponent) / 8);
+  if (predictor === 2 && bitsPerComponent === 8) {
+    const output = data.slice();
+    for (let index = 0; index < output.length; index++) {
+      if (index % rowBytes >= pixelBytes) {
+        output[index] = (output[index] ?? 0) + (output[index - pixelBytes] ?? 0);
+      }
+    }
+    return output;
+  }
+  if (!isIntegerBetween(predictor, 10, 15)) {
+    return null;
+  }
+  const rows = Math.ceil(data.length / (rowBytes + 1));
+  const output = new Uint8Array(data.length - rows);
+  let target = 0;
+  for (let source = 0; source < data.length;) {
+    const type = data[source++] ?? 0;
+    const rowStart = target;
+    const rowEnd = Math.min(rowStart + rowBytes, output.length);
+    for (; target < rowEnd; target++) {
+      const left = target - rowStart >= pixelBytes ? (output[target - pixelBytes] ?? 0) : 0;
+      const up = rowStart > 0 ? (output[target - rowBytes] ?? 0) : 0;
+      const upLeft =
+        rowStart > 0 && target - rowStart >= pixelBytes
+          ? (output[target - rowBytes - pixelBytes] ?? 0)
+          : 0;
+      const prediction =
+        type === 1
+          ? left
+          : type === 2
+            ? up
+            : type === 3
+              ? (left + up) >> 1
+              : type === 4
+                ? paeth(left, up, upLeft)
+                : 0;
+      output[target] = (data[source++] ?? 0) + prediction;
+    }
+  }
+  return output;
+}
+
 /** Applies a filter chain in order, keeping every intermediate result within `maxBytes`. */
 export async function decodeStream(
   data: Uint8Array,
   filters: readonly string[],
   maxBytes: number,
+  /** Predictor settings, aligned with `filters`; only Flate uses them. */
+  predictors: readonly (PredictorParams | null)[] = [],
 ): Promise<DecodeResult> {
   let current: DecodeResult = { bytes: data, status: 'ok' };
-  for (const filter of filters) {
+  for (const [index, filter] of filters.entries()) {
     let next: DecodeResult;
     switch (filter) {
       case 'FlateDecode':
@@ -216,6 +302,14 @@ export async function decodeStream(
     }
     if (next.status === 'failed' || next.status === 'unsupported') {
       return next;
+    }
+    const predictor = predictors[index];
+    if (filter === 'FlateDecode' && predictor != null) {
+      const restored = undoPredictor(next.bytes, predictor);
+      if (restored === null) {
+        return { bytes: new Uint8Array(0), status: 'unsupported' };
+      }
+      next = { bytes: restored, status: next.status };
     }
     current = { bytes: next.bytes, status: current.status === 'ok' ? next.status : current.status };
   }
