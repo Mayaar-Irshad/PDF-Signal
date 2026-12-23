@@ -25,62 +25,46 @@ const rowFor = (name: string) =>
     .closest('tr')!;
 
 describe('threat highlighting', () => {
-  it('pops up a red alert listing the dangerous entries of a high-risk file', async () => {
+  it('states a high-risk verdict once, with advice before the reasons', async () => {
     await renderFixture('openaction-javascript-stream');
-    const alert = screen.getByTestId('threat-alert');
-    // Not a live region: focus and the status announcer already report the verdict.
-    expect(alert).not.toHaveAttribute('role', 'alert');
-    expect(alert).toHaveClass('threat-alert--critical');
-    expect(within(alert).getByRole('heading')).toHaveTextContent(
-      'Warning: this PDF shows signs of malicious behaviour',
-    );
-    expect(alert).toHaveTextContent('JavaScript runs automatically');
-    expect(alert).toHaveTextContent('Script content matches exploit patterns');
+    const section = document.getElementById('section-assessment')!;
+    expect(section).toHaveClass('verdict--high-risk');
+    expect(screen.getAllByText('High-risk indicators detected')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(section).toHaveTextContent('JavaScript runs automatically');
+    expect(section).toHaveTextContent('Script content matches exploit patterns');
+    const keywords = screen.getByTestId('danger-keywords');
     for (const keyword of ['/JS', '/JavaScript', '/OpenAction']) {
-      expect(within(alert).getByText(keyword, { selector: 'code' })).toBeInTheDocument();
+      expect(within(keywords).getByText(keyword, { selector: 'code' })).toBeInTheDocument();
     }
-    expect(alert).toHaveTextContent('Do not open this file in a PDF reader');
-    // Advice comes before the reasons, and technical evidence is collapsed.
-    const text = alert.textContent;
+    const text = section.textContent;
+    expect(text).toContain('Do not open this file in a PDF reader');
     expect(text.indexOf('Do not open')).toBeLessThan(text.indexOf('JavaScript runs automatically'));
-    expect(within(alert).getByText(/Technical evidence/)).toBeInTheDocument();
-    expect(within(alert).getByRole('link', { name: 'View assessment' })).toHaveAttribute(
-      'href',
-      '#section-assessment',
-    );
-  });
-
-  it('moves focus to the verdict when dismissed', async () => {
-    const { user } = await renderFixture('javascript-open-action');
-    await user.click(screen.getByRole('button', { name: 'Dismiss warning' }));
-    expect(screen.getByTestId('assessment-headline')).toHaveFocus();
-  });
-
-  it('can be dismissed', async () => {
-    const { user } = await renderFixture('javascript-open-action');
-    await user.click(screen.getByRole('button', { name: 'Dismiss warning' }));
-    expect(screen.queryByTestId('threat-alert')).not.toBeInTheDocument();
   });
 
   it('warns more mildly about JavaScript that does not run automatically', async () => {
     await renderFixture('form-field-script');
-    const alert = screen.getByTestId('threat-alert');
-    expect(alert).not.toHaveClass('threat-alert--critical');
-    expect(alert).toHaveClass('threat-alert--caution');
-    expect(within(alert).getByRole('heading')).toHaveTextContent('This PDF contains JavaScript');
+    const section = document.getElementById('section-assessment')!;
+    expect(section).not.toHaveClass('verdict--high-risk');
+    expect(within(section).getByText(/Scripts can run code in your PDF reader/)).toHaveClass(
+      'note--caution',
+    );
     // Not high risk: code-running rows use the orange caution style, labelled "Runs code".
     expect(rowFor('/JS')).toHaveClass('row--caution');
     expect(within(rowFor('/JS')).getByText('Runs code')).toBeInTheDocument();
   });
 
-  it('shows no alert for harmless files, including a navigation-only open action', async () => {
+  it('shows no script warning for harmless files', async () => {
     await renderFixture('minimal');
-    expect(screen.queryByTestId('threat-alert')).not.toBeInTheDocument();
+    expect(document.getElementById('section-assessment')).toHaveClass('verdict--none-detected');
+    expect(screen.queryByText(/Scripts can run code/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('danger-keywords')).not.toBeInTheDocument();
   });
 
-  it('shows no alert when /OpenAction only opens a page', async () => {
+  it('shows no script warning when /OpenAction only opens a page', async () => {
     await renderFixture('openaction-destination');
-    expect(screen.queryByTestId('threat-alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Scripts can run code/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('danger-keywords')).not.toBeInTheDocument();
     expect(rowFor('/OpenAction')).not.toHaveClass('row--danger');
     expect(within(rowFor('/OpenAction')).getByText('Context')).toBeInTheDocument();
   });
@@ -98,7 +82,7 @@ describe('threat highlighting', () => {
   it('shows red indicator cards first', async () => {
     await renderFixture('javascript-open-action');
     const cards = within(
-      screen.getByRole('region', { name: 'Indicator explanations' }),
+      screen.getByRole('region', { name: 'What the keywords mean' }),
     ).getAllByRole('article');
     expect(cards[0]).toHaveClass('indicator-card--danger');
     expect(within(cards[0]!).getByText('Danger')).toBeInTheDocument();

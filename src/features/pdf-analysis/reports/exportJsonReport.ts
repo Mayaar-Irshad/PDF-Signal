@@ -160,6 +160,48 @@ export function buildJsonReport(input: ReportInput, options: ReportOptions, gene
 
 export type PdfSignalReport = ReturnType<typeof buildJsonReport>;
 
+/** A file of a batch that has no scan result. */
+export interface UnscannedFile {
+  readonly fileName: string;
+  readonly reason: string;
+}
+
+/** One document with the full report of every scanned file, in the order given. */
+export function buildBatchReport(
+  inputs: readonly ReportInput[],
+  unscanned: readonly UnscannedFile[],
+  options: ReportOptions,
+  generatedAt: Date,
+) {
+  return {
+    reportSchemaVersion: REPORT_SCHEMA_VERSION,
+    kind: 'batch',
+    application: { name: APP_CONFIG.name, version: APP_CONFIG.version },
+    generatedAt: generatedAt.toISOString(),
+    files: inputs.map((input) => buildJsonReport(input, options, generatedAt)),
+    notScanned: unscanned.map(({ fileName, reason }) => ({ name: fileName, reason })),
+  };
+}
+
+export type PdfSignalBatchReport = ReturnType<typeof buildBatchReport>;
+
+/**
+ * A short plain-text summary for a ticket or an e-mail. The verdict and findings use fixed
+ * wording; the file name is already sanitized.
+ */
+export function buildTextSummary({ scan, assessment, fileName }: ReportInput): string {
+  const findings = assessment.findings.filter((finding) => finding.severity !== 'informational');
+  return [
+    `File: ${fileName}`,
+    `SHA-256: ${scan.sha256 ?? 'not available'}`,
+    `Result: ${assessment.headline}`,
+    `Advice: ${assessment.advice}`,
+    ...(findings.length === 0 ? [] : ['Findings:']),
+    ...findings.map((finding) => `- ${finding.title} (${finding.evidence.join(', ')})`),
+    `Static analysis by ${APP_CONFIG.name} ${APP_CONFIG.version}. It is not proof that a file is safe or malicious.`,
+  ].join('\n');
+}
+
 function assertSerializable(value: unknown, path: string): void {
   if (typeof value === 'number' && !Number.isFinite(value)) {
     throw new ReportError(`The report contains an invalid number at ${path}.`);
@@ -176,7 +218,7 @@ function assertSerializable(value: unknown, path: string): void {
 }
 
 /** Serializes the report as indented JSON, rejecting values JSON cannot represent. */
-export function serializeReport(report: PdfSignalReport): string {
+export function serializeReport(report: PdfSignalReport | PdfSignalBatchReport): string {
   assertSerializable(report, 'report');
   return `${JSON.stringify(report, null, 2)}\n`;
 }

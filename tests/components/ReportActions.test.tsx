@@ -108,6 +108,27 @@ describe('ReportActions', () => {
     vi.useRealTimers();
   });
 
+  it('copies a plain-text summary', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+    const { user } = setup();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(screen.getByRole('button', { name: 'Copy summary' }));
+    expect(await screen.findByText('Summary copied.')).toBeInTheDocument();
+    const text = writeText.mock.calls[0]![0];
+    const { assessment } = analysis();
+    expect(text).toContain('File: Client contract.pdf');
+    expect(text).toContain(`SHA-256: ${'b'.repeat(64)}`);
+    expect(text).toContain(`Result: ${assessment.headline}`);
+    expect(text).toContain(`Advice: ${assessment.advice}`);
+  });
+
+  it('says so when the summary cannot be copied', async () => {
+    const { user } = setup();
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    await user.click(screen.getByRole('button', { name: 'Copy summary' }));
+    expect(await screen.findByText(/could not be copied/)).toBeInTheDocument();
+  });
+
   it('offers a reset action', async () => {
     const { onReset, user } = setup();
     await user.click(screen.getByRole('button', { name: 'Scan another file' }));

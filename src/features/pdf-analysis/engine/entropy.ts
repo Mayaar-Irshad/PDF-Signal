@@ -1,7 +1,5 @@
 import type { EntropyStatistics } from '../types/analysis';
 
-const ENDSTREAM_BYTES = Array.from('endstream', (character) => character.charCodeAt(0));
-
 /** Shannon entropy in bits per byte, summed bucket by bucket in the same order as PDFiD. */
 function shannonEntropy(buckets: Float64Array, total: number): number {
   let entropy = 0;
@@ -23,29 +21,60 @@ function sum(buckets: Float64Array): number {
   return total;
 }
 
+const LANES = 4;
+
 /**
- * Port of pdfid.py `cEntropy`: byte histograms for the whole file and for bytes PDFiD
- * classifies as stream data (between a `stream` keyword and the next `endstream`).
+ * Adds the bytes in `[from, to)` to a histogram. The four bytes of each 32-bit word go to
+ * separate 256-bucket lanes, so neighbouring equal bytes do not wait for each other's update.
+ */
+function countBytes(bytes: Uint8Array, from: number, to: number, lanes: Uint32Array): void {
+  let index = from;
+  while (index < to && (bytes.byteOffset + index) % LANES !== 0) {
+    const byte = bytes[index++] ?? 0;
+    lanes[byte] = (lanes[byte] ?? 0) + 1;
+  }
+  if (index === to) {
+    return;
+  }
+  const words = new Uint32Array(bytes.buffer, bytes.byteOffset + index, (to - index) >> 2);
+  const { length } = words;
+  // An indexed loop: iterating a typed array with for-of is several times slower here.
+  for (let at = 0; at < length; at++) {
+    const word = words[at] ?? 0;
+    const first = word & 0xff;
+    const second = 256 + ((word >>> 8) & 0xff);
+    const third = 512 + ((word >>> 16) & 0xff);
+    const fourth = 768 + (word >>> 24);
+    lanes[first] = (lanes[first] ?? 0) + 1;
+    lanes[second] = (lanes[second] ?? 0) + 1;
+    lanes[third] = (lanes[third] ?? 0) + 1;
+    lanes[fourth] = (lanes[fourth] ?? 0) + 1;
+  }
+  for (index += length * LANES; index < to; index++) {
+    const byte = bytes[index] ?? 0;
+    lanes[byte] = (lanes[byte] ?? 0) + 1;
+  }
+}
+
+function bucketsOf(lanes: Uint32Array): Float64Array {
+  const buckets = new Float64Array(256);
+  for (const [index, count] of lanes.entries()) {
+    buckets[index & 0xff] = (buckets[index & 0xff] ?? 0) + count;
+  }
+  return buckets;
+}
+
+/**
+ * Port of pdfid.py `cEntropy`: byte histograms for bytes PDFiD classifies as stream data
+ * (between a `stream` keyword and the next `endstream`) and for all other bytes. Whole ranges
+ * are added at once; the totals equal those of PDFiD's byte-by-byte bookkeeping.
  */
 export class EntropyAccumulator {
-  private readonly all = new Float64Array(256);
-  private readonly stream = new Float64Array(256);
+  private readonly stream = new Uint32Array(256 * LANES);
+  private readonly nonStream = new Uint32Array(256 * LANES);
 
-  add(byte: number, insideStream: boolean): void {
-    this.all[byte] = (this.all[byte] ?? 0) + 1;
-    if (insideStream) {
-      this.stream[byte] = (this.stream[byte] ?? 0) + 1;
-    }
-  }
-
-  /** The `endstream` keyword itself was counted as stream data; PDFiD takes it back out. */
-  removeEndstreamKeyword(): void {
-    for (const byte of ENDSTREAM_BYTES) {
-      const count = this.stream[byte] ?? 0;
-      if (count > 0) {
-        this.stream[byte] = count - 1;
-      }
-    }
+  addRange(bytes: Uint8Array, from: number, to: number, insideStream: boolean): void {
+    countBytes(bytes, from, Math.max(from, to), insideStream ? this.stream : this.nonStream);
   }
 
   /**
@@ -53,18 +82,17 @@ export class EntropyAccumulator {
    * PDF Signal reports null entropy instead.
    */
   calculate(): EntropyStatistics {
-    const nonStream = new Float64Array(256);
-    for (let byte = 0; byte < 256; byte++) {
-      nonStream[byte] = (this.all[byte] ?? 0) - (this.stream[byte] ?? 0);
-    }
-    const totalBytes = sum(this.all);
-    const streamBytes = sum(this.stream);
+    const stream = bucketsOf(this.stream);
+    const nonStream = bucketsOf(this.nonStream);
+    const all = stream.map((count, byte) => count + (nonStream[byte] ?? 0));
+    const totalBytes = sum(all);
+    const streamBytes = sum(stream);
     const nonStreamBytes = sum(nonStream);
     return {
       totalBytes,
-      totalEntropy: totalBytes > 0 ? shannonEntropy(this.all, totalBytes) : null,
+      totalEntropy: totalBytes > 0 ? shannonEntropy(all, totalBytes) : null,
       streamBytes,
-      streamEntropy: streamBytes > 0 ? shannonEntropy(this.stream, streamBytes) : null,
+      streamEntropy: streamBytes > 0 ? shannonEntropy(stream, streamBytes) : null,
       nonStreamBytes,
       nonStreamEntropy: nonStreamBytes > 0 ? shannonEntropy(nonStream, nonStreamBytes) : null,
     };

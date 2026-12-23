@@ -49,9 +49,11 @@ describe('App', () => {
   it('starts with the upload area, privacy statement and limitations', () => {
     setup();
     expect(screen.getByRole('heading', { level: 1, name: 'PDF Signal' })).toBeInTheDocument();
-    expect(screen.getByText('Processed locally · no uploads')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Inspect suspicious PDFs. Keep your files local.' }),
+      screen.getByText('Files are scanned in this browser and never uploaded'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Check a PDF before you open it.' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('complementary', { name: 'Your file stays on this device' }),
@@ -102,7 +104,7 @@ describe('App', () => {
     Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
     await choose(big);
     expect(await screen.findByText(/exceeds the 10 MB limit/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose a PDF file' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Choose PDF files' })).toBeEnabled();
   });
 
   it('warns about a misleading name and type but scans PDF content', async () => {
@@ -171,7 +173,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'The scan did not finish' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Choose another file' }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Choose a PDF file' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Choose PDF files' })).toHaveFocus();
     });
   });
 
@@ -229,7 +231,7 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: /^Results for / })).not.toBeInTheDocument();
     expect(screen.queryByText(/javascript-open-action/)).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Choose a PDF file' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Choose PDF files' })).toHaveFocus();
     });
   });
 

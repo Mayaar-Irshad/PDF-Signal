@@ -42,7 +42,7 @@ export function ScanProgress({
   const fraction = progress === null ? null : overallFraction(progress);
 
   return (
-    <section className="card scan-progress" aria-labelledby="progress-heading" aria-busy="true">
+    <section className="panel scan-progress" aria-labelledby="progress-heading" aria-busy="true">
       <h2 id="progress-heading" className="section-heading" tabIndex={-1}>
         {progress === null ? 'Checking file…' : forced ? 'Scanning (forced mode)…' : 'Scanning…'}
       </h2>

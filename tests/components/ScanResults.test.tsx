@@ -87,7 +87,7 @@ describe('ScanResults', () => {
 
   it('explains each indicator that was found and lists the rest separately', () => {
     renderResults(analysisOf(getFixture('javascript-open-action').build()));
-    const details = screen.getByRole('region', { name: 'Indicator explanations' });
+    const details = screen.getByRole('region', { name: 'What the keywords mean' });
     const cards = within(details).getAllByRole('article');
     expect(cards.slice(0, 3).map((card) => card.querySelector('code')?.textContent)).toEqual([
       '/JS',

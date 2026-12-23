@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { describeBatch, isPending } from '../components/batch/batchOrder';
+import { BatchResults } from '../components/batch/BatchResults';
 import { AppFooter } from '../components/layout/AppFooter';
 import { AppHeader } from '../components/layout/AppHeader';
+import { Limitations } from '../components/layout/Limitations';
 import { PrivacyNotice } from '../components/layout/PrivacyNotice';
 import { LEVEL_LABELS } from '../components/results/labels';
 import { ScanResults } from '../components/results/ScanResults';
@@ -11,6 +14,7 @@ import { PdfDropzone } from '../components/upload/PdfDropzone';
 import { SampleFiles } from '../components/upload/SampleFiles';
 import { UploadValidationMessage } from '../components/upload/UploadValidationMessage';
 import { APP_CONFIG } from '../config/appConfig';
+import { useBatchAnalysis, type BatchItem } from '../features/pdf-analysis/hooks/useBatchAnalysis';
 import { usePdfAnalysis, type AnalysisState } from '../features/pdf-analysis/hooks/usePdfAnalysis';
 import type { DownloadOutcome } from '../features/pdf-analysis/reports/exportJsonReport';
 import {
@@ -78,15 +82,15 @@ function carriesFiles(event: DragEvent): boolean {
 }
 
 /**
- * Accepts a single file dropped anywhere on the page (when no scan is running) and always stops
- * the browser from navigating to a dropped PDF and opening it in its own viewer. Returns whether
- * a file is currently being dragged over the page.
+ * Accepts files dropped anywhere on the page (when no scan is running) and always stops the
+ * browser from navigating to a dropped PDF and opening it in its own viewer. Returns whether a
+ * file is currently being dragged over the page.
  */
-function useWindowFileDrop(enabled: boolean, onFile: (file: File) => void): boolean {
+function useWindowFileDrop(enabled: boolean, onFiles: (files: readonly File[]) => void): boolean {
   const [dragging, setDragging] = useState(false);
-  const latest = useRef({ enabled, onFile });
+  const latest = useRef({ enabled, onFiles });
   useEffect(() => {
-    latest.current = { enabled, onFile };
+    latest.current = { enabled, onFiles };
   });
 
   useEffect(() => {
@@ -119,10 +123,9 @@ function useWindowFileDrop(enabled: boolean, onFile: (file: File) => void): bool
       event.preventDefault();
       depth = 0;
       setDragging(false);
-      const files = event.dataTransfer?.files;
-      const file = files?.length === 1 ? files[0] : undefined;
-      if (!handled && latest.current.enabled && file !== undefined) {
-        latest.current.onFile(file);
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      if (!handled && latest.current.enabled && files.length > 0) {
+        latest.current.onFiles(files);
       }
     };
     window.addEventListener('dragenter', onEnter);
@@ -139,41 +142,96 @@ function useWindowFileDrop(enabled: boolean, onFile: (file: File) => void): bool
   return dragging;
 }
 
-export function App({ createScanClient = createPdfScanClient, download }: AppProps) {
+function batchAnnouncement(items: readonly BatchItem[]): string {
+  return items.some(isPending)
+    ? `Checking ${items.length} files.`
+    : `All files checked: ${describeBatch(items)}.`;
+}
+
+function batchTitle(items: readonly BatchItem[]): string {
+  const finished = items.filter((item) => !isPending(item)).length;
+  return finished === items.length
+    ? `${items.length} files checked · PDF Signal`
+    : `${finished} of ${items.length} files checked · PDF Signal`;
+}
+
+/** A worker is kept ready, so a scan does not wait for the engine to load. */
+function createReadyScanClient(): PdfScanClient {
+  return createPdfScanClient({ keepSpareWorker: true });
+}
+
+export function App({ createScanClient = createReadyScanClient, download }: AppProps) {
   const [client] = useState(createScanClient);
   const { state, selectFile, confirmForceScan, cancel, retry, reset } = usePdfAnalysis(client);
+  const batch = useBatchAnalysis(client);
+  const [openId, setOpenId] = useState<number | null>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const batchHeadingRef = useRef<HTMLHeadingElement>(null);
   const pickerButtonRef = useRef<HTMLButtonElement>(null);
-  const previousStatus = useRef(state.status);
+  const previousView = useRef('idle');
 
-  const busy = state.status === 'validating' || state.status === 'scanning';
-  const dragging = useWindowFileDrop(!busy, selectFile);
+  const inBatch = batch.items.length > 0;
+  const openItem = batch.items.find((item) => item.id === openId);
+  const opened = openItem?.outcome.status === 'done' ? openItem.outcome.analysis : null;
+  const busy = !inBatch && (state.status === 'validating' || state.status === 'scanning');
+  const showUpload = !inBatch && (state.status === 'idle' || state.status === 'invalid');
+
+  useEffect(() => {
+    client.warmUp?.();
+  }, [client]);
+
+  const selectFiles = (files: readonly File[]) => {
+    const [file] = files;
+    if (inBatch || files.length > 1) {
+      reset();
+      setOpenId(null);
+      batch.add(files);
+    } else if (file !== undefined) {
+      selectFile(file);
+    }
+  };
+  const startOver = () => {
+    batch.clear();
+    reset();
+  };
+  const dragging = useWindowFileDrop(!busy, selectFiles);
 
   // Move focus to the heading of each new view, so keyboard and screen-reader users are never
   // left on <body> when the element they used disappears.
+  const view = inBatch ? (opened === null ? 'batch' : `file ${openId ?? ''}`) : state.status;
   useEffect(() => {
-    const previous = previousStatus.current;
-    previousStatus.current = state.status;
-    if (state.status === previous) {
+    const previous = previousView.current;
+    previousView.current = view;
+    if (view === previous) {
       return;
     }
-    if (state.status === 'complete') {
+    if (view === 'batch') {
+      // Coming back from a file, continue at that file.
+      const row = /^file (\d+)$/.exec(previous)?.[1];
+      const button = row === undefined ? null : document.getElementById(`batch-item-${row}`);
+      (button ?? batchHeadingRef.current)?.focus();
+    } else if (view === 'complete' || view.startsWith('file ')) {
       resultsHeadingRef.current?.focus();
-    } else if (state.status === 'idle') {
+      window.scrollTo(0, 0);
+    } else if (view === 'idle') {
       pickerButtonRef.current?.focus();
     } else {
-      const target = FOCUS_TARGETS[state.status];
+      const target = FOCUS_TARGETS[view as AnalysisState['status']];
       if (target !== undefined) {
         document.getElementById(target)?.focus();
       }
     }
-  }, [state.status]);
+  }, [view]);
 
+  const title =
+    opened !== null
+      ? `${LEVEL_LABELS[opened.assessment.level]} · ${opened.file.name} · PDF Signal`
+      : inBatch
+        ? batchTitle(batch.items)
+        : titleFor(state);
   useEffect(() => {
-    document.title = titleFor(state);
-  }, [state]);
-
-  const showUpload = state.status === 'idle' || state.status === 'invalid';
+    document.title = title;
+  }, [title]);
 
   return (
     <>
@@ -183,62 +241,40 @@ export function App({ createScanClient = createPdfScanClient, download }: AppPro
       <AppHeader />
       <main id="main" className="app-main" tabIndex={-1}>
         <div className="visually-hidden" role="status" aria-live="polite" data-testid="announcer">
-          {announcementFor(state)}
+          {inBatch ? batchAnnouncement(batch.items) : announcementFor(state)}
         </div>
 
         {showUpload && (
           <>
-            <section className="hero" aria-labelledby="hero-title">
-              <p className="hero__eyebrow">Static PDF triage · PDFiD-compatible keyword scan</p>
-              <h2 id="hero-title" className="hero__title">
-                {APP_CONFIG.tagline}
-              </h2>
-              <p className="hero__lead">
-                PDF Signal counts the PDF keywords security analysts check first, such as
-                JavaScript, automatic actions, launch actions and embedded files, and explains what
-                they can and cannot tell you. The file is never opened, rendered or uploaded.
-              </p>
-            </section>
-            <div className="upload-layout">
-              <div className="upload-layout__main">
+            <div className="landing">
+              <section className="landing__intro" aria-labelledby="hero-title">
+                <h2 id="hero-title" className="landing__title">
+                  {APP_CONFIG.tagline}
+                </h2>
+                <p className="landing__lead">
+                  PDF Signal looks for what malicious PDFs rely on, such as scripts, automatic
+                  actions, launch commands and hidden attachments, and tells you in plain words what
+                  it found. The file is never opened or displayed.
+                </p>
                 {state.status === 'invalid' && (
                   <UploadValidationMessage issues={state.issues} fileName={state.file.name} />
                 )}
-                <PdfDropzone
-                  onFileSelected={selectFile}
-                  maxFileSizeBytes={APP_CONFIG.maxFileSizeBytes}
-                  pickerButtonRef={pickerButtonRef}
-                />
-                <SampleFiles onFileSelected={selectFile} />
-              </div>
+              </section>
+              <PdfDropzone
+                onFilesSelected={selectFiles}
+                maxFileSizeBytes={APP_CONFIG.maxFileSizeBytes}
+                pickerButtonRef={pickerButtonRef}
+              />
+              <SampleFiles onFileSelected={selectFile} />
+            </div>
+            <div className="about">
+              <Limitations />
               <PrivacyNotice />
             </div>
-            <section className="card limitations" aria-labelledby="limitations-heading">
-              <h2 id="limitations-heading" className="section-heading">
-                What a static scan can and cannot tell you
-              </h2>
-              <ul>
-                <li>
-                  It finds the structures that let a PDF run code or act on its own: scripts,
-                  automatic actions, launch actions, embedded files and similar features, including
-                  ones hidden inside compressed object streams.
-                </li>
-                <li>
-                  It checks scripts for patterns used by known exploits, but never runs them, so
-                  heavily obfuscated code can go unrecognized. Encrypted content cannot be
-                  inspected.
-                </li>
-                <li>
-                  Features such as forms and scripts are common in legitimate documents. A finding
-                  is a reason to look closer, not proof of malware, and a clean result is not proof
-                  of safety.
-                </li>
-              </ul>
-            </section>
           </>
         )}
 
-        {state.status === 'validating' && (
+        {!inBatch && state.status === 'validating' && (
           <ScanProgress
             fileName={state.file.name}
             sizeBytes={state.file.sizeBytes}
@@ -246,7 +282,7 @@ export function App({ createScanClient = createPdfScanClient, download }: AppPro
             forced={false}
           />
         )}
-        {state.status === 'confirm-force' && (
+        {!inBatch && state.status === 'confirm-force' && (
           <ForceScanPrompt
             fileName={state.file.name}
             issues={state.issues}
@@ -254,7 +290,7 @@ export function App({ createScanClient = createPdfScanClient, download }: AppPro
             onCancel={reset}
           />
         )}
-        {state.status === 'scanning' && (
+        {!inBatch && state.status === 'scanning' && (
           <ScanProgress
             fileName={state.file.name}
             sizeBytes={state.file.sizeBytes}
@@ -263,7 +299,7 @@ export function App({ createScanClient = createPdfScanClient, download }: AppPro
             onCancel={cancel}
           />
         )}
-        {state.status === 'error' && (
+        {!inBatch && state.status === 'error' && (
           <ScanError
             fileName={state.file.name}
             error={state.error}
@@ -271,7 +307,7 @@ export function App({ createScanClient = createPdfScanClient, download }: AppPro
             onReset={reset}
           />
         )}
-        {state.status === 'complete' && (
+        {!inBatch && state.status === 'complete' && (
           <ScanResults
             analysis={state.analysis}
             issues={state.issues}
@@ -280,11 +316,39 @@ export function App({ createScanClient = createPdfScanClient, download }: AppPro
             {...(download === undefined ? {} : { download })}
           />
         )}
+
+        {inBatch && opened === null && (
+          <BatchResults
+            items={batch.items}
+            omitted={batch.omitted}
+            onOpen={setOpenId}
+            onScanAgain={batch.scanAgain}
+            onAdd={batch.add}
+            onClear={startOver}
+            headingRef={batchHeadingRef}
+            {...(download === undefined ? {} : { download })}
+          />
+        )}
+        {opened !== null && (
+          <ScanResults
+            key={openId}
+            analysis={opened}
+            issues={openItem?.issues ?? []}
+            onReset={() => {
+              setOpenId(null);
+            }}
+            resetLabel="Back to all files"
+            headingRef={resultsHeadingRef}
+            {...(download === undefined ? {} : { download })}
+          />
+        )}
       </main>
       <AppFooter />
       {dragging && !showUpload && !busy && (
         <div className="drop-overlay" aria-hidden="true" data-testid="drop-overlay">
-          <p className="drop-overlay__panel">Drop the file to scan it</p>
+          <p className="drop-overlay__panel">
+            {inBatch ? 'Drop to add to these files' : 'Drop to scan'}
+          </p>
         </div>
       )}
     </>

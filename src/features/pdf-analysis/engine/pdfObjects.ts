@@ -51,14 +51,59 @@ export const DEFAULT_PARSE_LIMITS: ParseLimits = {
 
 const MAX_NAME_LENGTH = 256;
 const MAX_NUMBER_LENGTH = 32;
+/** Integers with at most this many digits are represented exactly. */
+const MAX_EXACT_DIGITS = 15;
 
 const DELIMITERS = new Uint8Array(256);
 for (const character of '()<>[]{}/%') {
   DELIMITERS[character.charCodeAt(0)] = 1;
 }
 
+/** 1 for regular characters: everything except whitespace and delimiters. */
+const REGULAR = new Uint8Array(256);
+/** 1 for PDF whitespace. */
+const WHITESPACE = new Uint8Array(256);
+for (let byte = 0; byte < 256; byte++) {
+  WHITESPACE[byte] = isPdfWhitespace(byte) ? 1 : 0;
+  REGULAR[byte] = WHITESPACE[byte] === 0 && DELIMITERS[byte] !== 1 ? 1 : 0;
+}
+
 function isRegular(byte: number): boolean {
-  return !isPdfWhitespace(byte) && DELIMITERS[byte] !== 1;
+  return REGULAR[byte] === 1;
+}
+
+const TEXT_CACHE_SIZE = 1024;
+const MAX_CACHED_TEXT = 24;
+const cachedTexts = new Array<string>(TEXT_CACHE_SIZE).fill('');
+
+/**
+ * Converts a short run of bytes to a string, reusing the last string that fell into the same
+ * cache slot. PDF files repeat a small vocabulary of names and keywords, so this avoids most
+ * allocations. A hit is always compared in full, so a collision only costs a conversion.
+ */
+function textOf(bytes: Uint8Array, start: number, end: number): string {
+  const length = end - start;
+  if (length === 0 || length > MAX_CACHED_TEXT) {
+    return latin1FromBytes(bytes, start, end);
+  }
+  let hash = length;
+  for (let index = start; index < end; index++) {
+    hash = (Math.imul(hash, 31) + (bytes[index] ?? 0)) | 0;
+  }
+  const slot = (hash ^ (hash >>> 10)) & (TEXT_CACHE_SIZE - 1);
+  const cached = cachedTexts[slot] ?? '';
+  if (cached.length === length) {
+    let index = 0;
+    while (index < length && cached.charCodeAt(index) === bytes[start + index]) {
+      index++;
+    }
+    if (index === length) {
+      return cached;
+    }
+  }
+  const text = latin1FromBytes(bytes, start, end);
+  cachedTexts[slot] = text;
+  return text;
 }
 
 type TokenBody =
@@ -69,6 +114,15 @@ type TokenBody =
   | { readonly kind: 'keyword'; readonly value: string };
 
 export type Token = TokenBody & { readonly start: number; readonly end: number };
+
+/** `\n`, `\r`, `\t`, `\b` and `\f` in literal strings. */
+const SIMPLE_ESCAPES: ReadonlyMap<number, number> = new Map([
+  [0x6e, 10],
+  [0x72, 13],
+  [0x74, 9],
+  [0x62, 8],
+  [0x66, 12],
+]);
 
 /** Growable byte buffer with a hard cap; bytes beyond the cap are dropped. */
 class ByteBuilder {
@@ -96,6 +150,10 @@ class ByteBuilder {
     return this.buffer.slice(0, this.length);
   }
 }
+
+/** Results of `PdfLexer.readReferenceTail` that are not a generation number. */
+const NOT_A_REFERENCE = -1;
+const UNDECIDED = -2;
 
 export class PdfLexer {
   position: number;
@@ -131,27 +189,73 @@ export class PdfLexer {
     this.pending.push(token);
   }
 
+  /**
+   * Quick look at what follows an integer: consumes `<generation> R` and returns the generation,
+   * or returns `NOT_A_REFERENCE` when the next token is certainly not a number, or `UNDECIDED`
+   * for anything unusual, which the caller resolves token by token.
+   */
+  readReferenceTail(first: Extract<Token, { kind: 'number' }>): number {
+    const { bytes, end } = this;
+    if (this.pending.length > 0 || !first.integer || first.value < 0) {
+      return UNDECIDED;
+    }
+    let index = first.end;
+    while (index < end && WHITESPACE[bytes[index] ?? 0] === 1) {
+      index++;
+    }
+    if (index >= end) {
+      return UNDECIDED;
+    }
+    const byte = bytes[index] ?? 0;
+    if (byte === BYTE.SLASH || byte === 0x5b || byte === 0x5d || byte === 0x3e || byte === 0x3c) {
+      return NOT_A_REFERENCE;
+    }
+    const digits = index;
+    let generation = 0;
+    while (index < end && isAsciiDigit(bytes[index] ?? 0)) {
+      generation = generation * 10 + ((bytes[index] ?? 0) - BYTE.DIGIT_0);
+      index++;
+    }
+    const afterDigits = index;
+    while (index < end && WHITESPACE[bytes[index] ?? 0] === 1) {
+      index++;
+    }
+    if (
+      afterDigits === digits ||
+      afterDigits - digits > MAX_EXACT_DIGITS ||
+      index === afterDigits ||
+      bytes[index] !== 0x52 ||
+      index >= end ||
+      (index + 1 < end && isRegular(bytes[index + 1] ?? 0)) ||
+      this.tokensRead + 2 > this.limits.maxTokens
+    ) {
+      return UNDECIDED;
+    }
+    this.tokensRead += 2;
+    this.position = index + 1;
+    return generation;
+  }
+
   private byteAt(index: number): number {
     return index < this.end ? (this.bytes[index] ?? -1) : -1;
   }
 
   private skipWhitespaceAndComments(): void {
-    while (this.position < this.end) {
-      const byte = this.byteAt(this.position);
-      if (isPdfWhitespace(byte)) {
-        this.position++;
+    const { bytes, end } = this;
+    let position = this.position;
+    while (position < end) {
+      const byte = bytes[position] ?? 0;
+      if (WHITESPACE[byte] === 1) {
+        position++;
       } else if (byte === BYTE.PERCENT) {
-        while (
-          this.position < this.end &&
-          this.byteAt(this.position) !== BYTE.LF &&
-          this.byteAt(this.position) !== BYTE.CR
-        ) {
-          this.position++;
+        while (position < end && bytes[position] !== BYTE.LF && bytes[position] !== BYTE.CR) {
+          position++;
         }
       } else {
-        return;
+        break;
       }
     }
+    this.position = position;
   }
 
   private read(): Token {
@@ -161,48 +265,71 @@ export class PdfLexer {
       return { kind: 'eof', start, end: start };
     }
     this.tokensRead++;
-    const byte = this.byteAt(start);
-    const token = this.readBody(byte);
-    return { ...token, start, end: this.position };
+    return this.readBody(this.byteAt(start), start);
   }
 
-  private readBody(byte: number): TokenBody {
+  private readBody(byte: number, start: number): Token {
     switch (byte) {
-      case BYTE.SLASH:
-        return this.readName();
-      case 0x28: // (
-        return { kind: 'string', value: this.readLiteralString() };
-      case 0x3c: // <
+      case BYTE.SLASH: {
+        const value = this.readName();
+        return { kind: 'name', value, start, end: this.position };
+      }
+      case 0x28: {
+        // (
+        const value = this.readLiteralString();
+        return { kind: 'string', value, start, end: this.position };
+      }
+      case 0x3c: {
+        // <
         if (this.byteAt(this.position + 1) === 0x3c) {
           this.position += 2;
-          return { kind: 'dict-start' };
+          return { kind: 'dict-start', start, end: this.position };
         }
-        return { kind: 'string', value: this.readHexString() };
+        const value = this.readHexString();
+        return { kind: 'string', value, start, end: this.position };
+      }
       case 0x3e: // >
         if (this.byteAt(this.position + 1) === 0x3e) {
           this.position += 2;
-          return { kind: 'dict-end' };
+          return { kind: 'dict-end', start, end: this.position };
         }
         this.position++;
-        return { kind: 'keyword', value: '>' };
+        return { kind: 'keyword', value: '>', start, end: this.position };
       case 0x5b: // [
         this.position++;
-        return { kind: 'array-start' };
+        return { kind: 'array-start', start, end: this.position };
       case 0x5d: // ]
         this.position++;
-        return { kind: 'array-end' };
+        return { kind: 'array-end', start, end: this.position };
       default:
         if (DELIMITERS[byte] === 1) {
           this.position++;
-          return { kind: 'keyword', value: String.fromCharCode(byte) };
+          return {
+            kind: 'keyword',
+            value: String.fromCharCode(byte),
+            start,
+            end: this.position,
+          };
         }
-        return this.readNumberOrKeyword();
+        return this.readNumberOrKeyword(start);
     }
   }
 
-  private readName(): TokenBody {
-    this.position++; // '/'
-    let name = '';
+  private readName(): string {
+    const { bytes, end } = this;
+    const start = this.position + 1; // after '/'
+    let index = start;
+    while (index < end && REGULAR[bytes[index] ?? 0] === 1 && bytes[index] !== BYTE.HASH) {
+      index++;
+    }
+    this.position = index;
+    const plain = textOf(bytes, start, Math.min(index, start + MAX_NAME_LENGTH));
+    return index < end && bytes[index] === BYTE.HASH ? this.readEscapedName(plain) : plain;
+  }
+
+  /** Continues a name at its first `#`. */
+  private readEscapedName(prefix: string): string {
+    let name = prefix;
     while (this.position < this.end && isRegular(this.byteAt(this.position))) {
       let code = this.byteAt(this.position);
       if (code === BYTE.HASH) {
@@ -218,26 +345,42 @@ export class PdfLexer {
       }
       this.position++;
     }
-    return { kind: 'name', value: name };
+    return name;
   }
 
-  private readNumberOrKeyword(): TokenBody {
-    const start = this.position;
-    while (this.position < this.end && isRegular(this.byteAt(this.position))) {
-      this.position++;
+  private readNumberOrKeyword(start: number): Token {
+    const { bytes, end } = this;
+    let index = start;
+    let digits = 0;
+    let value = 0;
+    while (index < end) {
+      const byte = bytes[index] ?? 0;
+      if (REGULAR[byte] === 0) {
+        break;
+      }
+      if (byte >= BYTE.DIGIT_0 && byte <= BYTE.DIGIT_9) {
+        value = value * 10 + (byte - BYTE.DIGIT_0);
+        digits++;
+      }
+      index++;
     }
-    if (this.position === start) {
-      this.position++;
+    this.position = index === start ? start + 1 : index;
+    const length = this.position - start;
+    // Most numbers are short unsigned integers, whose value is exact here.
+    if (digits === length && length <= MAX_EXACT_DIGITS) {
+      return { kind: 'number', value, integer: true, start, end: this.position };
     }
-    const text = latin1FromBytes(
-      this.bytes,
-      start,
-      Math.min(this.position, start + MAX_NUMBER_LENGTH),
-    );
-    if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) {
-      return { kind: 'number', value: Number(text), integer: !text.includes('.') };
+    const text = textOf(bytes, start, Math.min(this.position, start + MAX_NUMBER_LENGTH));
+    if (digits > 0 && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) {
+      return {
+        kind: 'number',
+        value: Number(text),
+        integer: !text.includes('.'),
+        start,
+        end: this.position,
+      };
     }
-    return { kind: 'keyword', value: text };
+    return { kind: 'keyword', value: text, start, end: this.position };
   }
 
   private readLiteralString(): Uint8Array {
@@ -270,8 +413,7 @@ export class PdfLexer {
       return;
     }
     this.position++;
-    const simple: Record<number, number> = { 0x6e: 10, 0x72: 13, 0x74: 9, 0x62: 8, 0x66: 12 };
-    const mapped = simple[byte];
+    const mapped = SIMPLE_ESCAPES.get(byte);
     if (mapped !== undefined) {
       output.push(mapped);
     } else if (byte >= 0x30 && byte <= 0x37) {
@@ -322,6 +464,7 @@ export class PdfLexer {
 }
 
 const NULL_VALUE: PdfValue = { type: 'null' };
+
 const OBJECT_END_KEYWORDS = new Set(['stream', 'endstream', 'obj', 'endobj']);
 
 function isStopToken(token: Token): boolean {
@@ -348,9 +491,17 @@ function skipContainer(lexer: PdfLexer): void {
 export function parseValue(
   lexer: PdfLexer,
   limits: ParseLimits = DEFAULT_PARSE_LIMITS,
-  depth = 0,
 ): PdfValue | null {
-  const token = lexer.next();
+  return parseToken(lexer, lexer.next(), limits, 0);
+}
+
+/** Parses the value that starts with `token`. */
+function parseToken(
+  lexer: PdfLexer,
+  token: Token,
+  limits: ParseLimits,
+  depth: number,
+): PdfValue | null {
   switch (token.kind) {
     case 'eof':
       return null;
@@ -359,7 +510,7 @@ export function parseValue(
     case 'string':
       return { type: 'string', value: token.value };
     case 'number':
-      return parseNumberOrReference(lexer, token);
+      return parseNumberOrReference(lexer, token, depth);
     case 'dict-start':
       if (depth >= limits.maxDepth) {
         limits.onLoss?.();
@@ -392,7 +543,19 @@ export function parseValue(
 function parseNumberOrReference(
   lexer: PdfLexer,
   first: Extract<Token, { kind: 'number' }>,
+  depth: number,
 ): PdfValue {
+  // Inside a container the following tokens are always read later, so looking ahead at bytes
+  // instead of tokens leaves the token and byte accounting unchanged.
+  if (depth > 0) {
+    const generation = lexer.readReferenceTail(first);
+    if (generation >= 0) {
+      return { type: 'ref', number: first.value, generation };
+    }
+    if (generation === NOT_A_REFERENCE) {
+      return { type: 'number', value: first.value };
+    }
+  }
   if (first.integer && first.value >= 0) {
     const second = lexer.next();
     if (second.kind === 'number' && second.integer && second.value >= 0) {
@@ -425,10 +588,12 @@ function parseDictionary(lexer: PdfLexer, limits: ParseLimits, depth: number): P
     if (token.kind !== 'name') {
       continue;
     }
-    if (isStopToken(lexer.peek()) || lexer.peek().kind === 'dict-end') {
+    const first = lexer.next();
+    if (first.kind === 'dict-end' || isStopToken(first)) {
+      lexer.pushBack(first);
       continue;
     }
-    const value = parseValue(lexer, limits, depth);
+    const value = parseToken(lexer, first, limits, depth);
     if (value === null) {
       break;
     }
@@ -442,18 +607,15 @@ function parseDictionary(lexer: PdfLexer, limits: ParseLimits, depth: number): P
 function parseArray(lexer: PdfLexer, limits: ParseLimits, depth: number): PdfValue {
   const items: PdfValue[] = [];
   for (;;) {
-    const token = lexer.peek();
-    if (token.kind === 'array-end') {
-      lexer.next();
+    const token = lexer.next();
+    if (token.kind === 'array-end' || token.kind === 'dict-end') {
       break;
     }
-    if (isStopToken(token) || token.kind === 'dict-end') {
-      if (token.kind === 'dict-end') {
-        lexer.next();
-      }
+    if (isStopToken(token)) {
+      lexer.pushBack(token);
       break;
     }
-    const value = parseValue(lexer, limits, depth);
+    const value = parseToken(lexer, token, limits, depth);
     if (value === null) {
       break;
     }
@@ -560,6 +722,23 @@ function skipSeparatorsBackwards(bytes: Uint8Array, end: number): number {
   }
 }
 
+/** Offset of the next `obj` in `[from, to)`, or -1. Looks at about every third byte. */
+function findObjKeyword(bytes: Uint8Array, from: number, to: number): number {
+  let last = from + 2;
+  while (last < to) {
+    const byte = bytes[last];
+    if (byte === 0x6a) {
+      if (bytes[last - 1] === 0x62 && bytes[last - 2] === 0x6f) {
+        return last - 2;
+      }
+      last += 3;
+    } else {
+      last += byte === 0x62 ? 1 : byte === 0x6f ? 2 : 3;
+    }
+  }
+  return -1;
+}
+
 /**
  * Finds the next `<number> <generation> obj` header whose `obj` keyword lies in `[from, to)`.
  * As lenient as PDF readers: comments may separate the parts, numbers may have leading zeros
@@ -571,10 +750,13 @@ export function findNextObjectHeader(
   to = bytes.length,
 ): ObjectHeader | null {
   const limit = Math.min(to, bytes.length);
-  for (let index = Math.max(1, from); index + 2 < limit; index++) {
-    if (bytes[index] !== 0x6f || bytes[index + 1] !== 0x62 || bytes[index + 2] !== 0x6a) {
-      continue;
+  let next = Math.max(1, from);
+  for (;;) {
+    const index = findObjKeyword(bytes, next, limit);
+    if (index < 0) {
+      return null;
     }
+    next = index + 1;
     const after = bytes[index + 3];
     if (after !== undefined && isRegular(after)) {
       continue;
@@ -600,7 +782,6 @@ export function findNextObjectHeader(
       bodyStart: index + 3,
     };
   }
-  return null;
 }
 
 /** Finds `endstream`, remembering the last answer so repeated searches stay linear. */

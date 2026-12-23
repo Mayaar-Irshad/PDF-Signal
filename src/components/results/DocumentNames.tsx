@@ -24,7 +24,7 @@ export function DocumentNames({ scan }: DocumentNamesProps) {
   const shown = matching.slice(0, MAX_ROWS);
 
   return (
-    <section id="section-names" className="card document-names" aria-labelledby="names-heading">
+    <section id="section-names" className="section document-names" aria-labelledby="names-heading">
       <h2 id="names-heading" className="section-heading">
         Names and dates
       </h2>

@@ -95,8 +95,3 @@ export const COLORS_COUNTER: KeywordDefinition = {
 
 /** Every counter PDFiD reports, in output order. */
 export const ALL_COUNTERS: readonly KeywordDefinition[] = [...PDFID_KEYWORDS, COLORS_COUNTER];
-
-/** Longest keyword, excluding the leading slash. Longer words can never match. */
-export const MAX_KEYWORD_WORD_LENGTH = Math.max(
-  ...PDFID_KEYWORDS.map((keyword) => keyword.name.replace(/^\//, '').length),
-);

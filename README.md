@@ -4,7 +4,7 @@
 
 # PDF Signal
 
-**Inspect suspicious PDFs. Keep your files local.**
+**Check a PDF before you open it.**
 
 A browser-only PDF security triage tool: a verified TypeScript reimplementation of Didier
 Stevens' [PDFiD](https://github.com/DidierStevens/DidierStevensSuite/blob/master/pdfid.py), plus a
@@ -12,7 +12,7 @@ deep analysis that finds what keyword scanners miss, all running locally in your
 
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-694%20passing-2ea043)
+![Tests](https://img.shields.io/badge/tests-772%20passing-2ea043)
 ![PDFiD parity](https://img.shields.io/badge/pdfid.py%200.2.10-parity%20verified-0b7a6e)
 ![No backend](https://img.shields.io/badge/backend-none-6e7781)
 ![License MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -59,46 +59,53 @@ never claims a file is "safe".
 
 ## Features
 
-|                              |                                                                                                                                                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🔍 **PDFiD-compatible scan** | All 20 PDFiD keywords plus `/Colors > 2^24`, hex-escape (obfuscation) counts, header and `%%EOF` checks, entropy, dates and names. Matches pdfid.py 0.2.10 field by field on 50 synthetic fixtures and 400 real PDFs, in two modes.   |
-| 🧬 **Deep analysis**         | Decompresses object streams, where modern PDFs and evasive malware keep their dictionaries, then resolves what `/OpenAction`, `/AA` events, links and document-level scripts actually do.                                             |
-| 🧪 **Script inspection**     | Checks JavaScript (including XFA forms and encoded streams) for heap-spray data, shellcode-style escapes, `eval` of decoded data and APIs from known Acrobat exploits, without ever running it.                                       |
-| 📎 **Attachments and links** | Flags executable attachments (including `invoice.pdf.exe` and direction-override tricks), archives, macro-capable Office files, network-share links and `javascript:` URLs.                                                           |
-| 🚨 **Clear verdicts**        | Five evidence-based levels, from "No configured suspicious indicators detected" to "High-risk indicators detected", each with a "What to do" next step, and a red warning (orange when not high risk) for anything that can run code. |
-| 🎯 **Fewer false alarms**    | Keywords that PDFiD counts inside image, font or text data, but that the document never uses, are shown as context instead of raising the verdict.                                                                                    |
-| 🔒 **Private by design**     | Runs in a Web Worker; strict CSP (`connect-src 'none'`, Trusted Types); no storage, analytics or third-party code.                                                                                                                    |
-| 📄 **JSON report**           | Generated locally; contains counts, findings and limitations but never document text, scripts, URLs or file paths.                                                                                                                    |
-| ♿ **Accessible**            | Keyboard operable, screen-reader announcements, light and dark themes, responsive down to phone widths, print-friendly results.                                                                                                       |
+|                              |                                                                                                                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🔍 **PDFiD-compatible scan** | All 20 PDFiD keywords plus `/Colors > 2^24`, hex-escape (obfuscation) counts, header and `%%EOF` checks, entropy, dates and names. Matches pdfid.py 0.2.10 field by field on 50 synthetic fixtures and 400 real PDFs, in two modes. |
+| 🧬 **Deep analysis**         | Decompresses object streams, where modern PDFs and evasive malware keep their dictionaries, then resolves what `/OpenAction`, `/AA` events, links and document-level scripts actually do.                                           |
+| 🧪 **Script inspection**     | Checks JavaScript (including XFA forms and encoded streams) for heap-spray data, shellcode-style escapes, `eval` of decoded data and APIs from known Acrobat exploits, without ever running it.                                     |
+| 📎 **Attachments and links** | Flags executable attachments (including `invoice.pdf.exe` and direction-override tricks), archives, macro-capable Office files, network-share links and `javascript:` URLs.                                                         |
+| 🚨 **Clear verdicts**        | Five evidence-based levels, from "No configured suspicious indicators detected" to "High-risk indicators detected". The result is stated once, with what to do next and then the reasons.                                           |
+| 🗺️ **Map of the file**       | The PDF drawn as a page: which parts are structure, readable or compressed data, and where each keyword sits. It shows kinds of data, never content.                                                                                |
+| 📚 **Many files at once**    | Drop up to 200 PDFs. Up to four are scanned in parallel, the most urgent come first, and one combined report covers them all.                                                                                                       |
+| ⚡ **Fast**                  | A 10 MB PDF shows its result in about 90 to 240 ms in Chrome, roughly three times faster than before the engine rewrite, with identical results.                                                                                    |
+| 🎯 **Fewer false alarms**    | Keywords that PDFiD counts inside image, font or text data, but that the document never uses, are shown as context instead of raising the verdict.                                                                                  |
+| 🔒 **Private by design**     | Runs in a Web Worker; strict CSP (`connect-src 'none'`, Trusted Types); no storage, analytics or third-party code.                                                                                                                  |
+| 📄 **JSON report**           | Generated locally; contains counts, findings and limitations but never document text, scripts, URLs or file paths.                                                                                                                  |
+| ♿ **Accessible**            | Keyboard operable, screen-reader announcements, light and dark themes, responsive down to phone widths, print-friendly results.                                                                                                     |
 
 ## Screenshots
 
-All screenshots are taken from the production build, scanning the harmless built-in samples.
+All screenshots are taken from the production build, scanning harmless sample and test files.
 
 | Start page                                                                                                                    | Clean result                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| <img src="docs/screenshots/landing.png" alt="Start page with drop zone, sample files and privacy notice" />                   | <img src="docs/screenshots/results-clean.png" alt="Result for a clean document: no configured suspicious indicators detected" />     |
+| <img src="docs/screenshots/landing.png" alt="Start page with a page-shaped drop zone, sample files and privacy notice" />     | <img src="docs/screenshots/results-clean.png" alt="Result for a clean document: no configured suspicious indicators detected" />     |
 | **Keyword counts with danger rows**                                                                                           | **Resolved actions and script patterns**                                                                                             |
 | <img src="docs/screenshots/keyword-table.png" alt="Keyword table with /JS, /JavaScript and /OpenAction highlighted in red" /> | <img src="docs/screenshots/actions-and-scripts.png" alt="Actions and scripts section showing an automatic JavaScript open action" /> |
 
-<p align="center"><img src="docs/screenshots/mobile.png" alt="Results on a phone" width="300" /></p>
+| Several files, most urgent first                                                                                              | On a phone                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| <img src="docs/screenshots/batch.png" alt="List of checked files with a small map, the main finding and the level of each" /> | <img src="docs/screenshots/mobile.png" alt="Results on a phone" width="260" /> |
 
 ## Using PDF Signal
 
 1. **Open the app**, either a deployed copy or a local one (see [Getting started](#getting-started)).
-2. **Choose a file.** Drag a PDF anywhere onto the page or press **Choose a PDF file**. No
+2. **Choose a file.** Drag one or more PDFs anywhere onto the page or press **Choose PDF files**. No
    suspicious file at hand? Pick one of the three harmless samples (a clean document, an
    auto-running script, and the same script hidden in a compressed object stream). They are
    generated in your browser.
 3. **Wait a moment.** Most files take well under a second. **Cancel scan** stops a scan at any
    time, and scans stop automatically after 30 seconds.
-4. **Read the verdict.** The assessment states the overall result and a "What to do" next step.
-   If the file can run code, a red or orange warning appears above it with the reasons.
-5. **Dig into the evidence** with the section bar: **Assessment**, **Keyword counts** (sortable by
-   risk or in PDFiD order), **Indicators**, **Actions and scripts**, **Structure**, **Names and
-   dates** and **Report**.
+4. **Read the verdict.** The coloured band states the overall result and what to do next. The reasons
+   follow, beside a map of the file that marks where each keyword is. With several files, you
+   first see a list with the most urgent on top; select a file for its full result.
+5. **Dig into the evidence** with the section list: **Actions and scripts**, **Keyword counts** (sortable
+   by risk or in PDFiD order), **What the keywords mean**, **Structure and statistics**, **Names
+   and dates**, **File details** and **Report**.
 6. **Keep a record.** **Download JSON report** saves a summary that contains no document
-   content, or print the page. **Scan another file** starts again.
+   content. **Copy summary** puts a short text version on the clipboard for a ticket or an
+   e-mail, and the page prints as a report. **Scan another file** starts again.
 
 Files without a `%PDF` header are not scanned unless you choose **Scan anyway (forced mode)**,
 the equivalent of `pdfid.py --force`.
@@ -134,6 +141,26 @@ flowchart LR
    results and explains each finding, kept separate from the raw counts. It is not a machine
    learning model and its level is not a probability.
 
+### Performance
+
+The engine was rewritten to look only where something can happen: it jumps between the few bytes
+that can start a keyword instead of examining every byte, and counts entropy over whole ranges.
+Median times of the bundled engine in Node.js on one Apple laptop:
+
+| Input                              | Before   | After  | Faster |
+| ---------------------------------- | -------- | ------ | ------ |
+| 10 MB of compressed or random data | 276 ms   | 26 ms  | 10.8×  |
+| 10 MB of text                      | 370 ms   | 36 ms  | 10.3×  |
+| 10 MB of small objects             | 636 ms   | 232 ms | 2.7×   |
+| 1,226 real PDFs (105 MB)           | 3,953 ms | 622 ms | 6.4×   |
+
+In Chrome, from choosing a 10 MB file to seeing its result, which also includes reading and hashing
+the file: 307 → 87 ms (random data), 386 → 140 ms (text) and 655 → 236 ms (small objects). Small
+files take about 40 ms, as before.
+
+The previous byte-by-byte scanner is kept in `tests/fixtures/referenceScanner.ts`, and
+`tests/unit/scannerEquivalence.test.ts` checks on every run that both give the same result.
+
 ## What it detects
 
 | Level         | Examples                                                                                                                                                                                                                                                                                |
@@ -143,7 +170,7 @@ flowchart LR
 | **Review**    | `/JS`, `/JavaScript`, `/AA`, `/Launch`, `/EmbeddedFile`, `/RichMedia`, `/XFA`, `/JBIG2Decode` · automatic web or file actions · archives and macro documents · indicators hidden in object streams · structural anomalies (data before the header or after `%%EOF`, unbalanced objects) |
 | **Context**   | Forms, object streams, encryption, open actions that only navigate, incremental updates, keywords that occur only inside stream data                                                                                                                                                    |
 
-Every level comes with a "What to do" recommendation. Entries that can run code are highlighted
+Every level comes with a recommendation. Entries that can run code are highlighted
 in red when the verdict is high risk and in orange otherwise, so the colours always agree with
 the verdict.
 
@@ -224,7 +251,7 @@ changes with `npm run build && npm run preview`.
 
 ## Testing and quality
 
-- **694 tests** (Vitest + React Testing Library) pass, plus 2 live pdfid.py tests that run only
+- **772 tests** (Vitest + React Testing Library) pass, plus 2 live pdfid.py tests that run only
   when `PDFID_PY` is set: unit tests for every engine module, integration tests through the real
   worker handler, component and full-flow tests in jsdom, and the recorded pdfid.py parity suite.
 - Benign synthetic fixtures built byte by byte; no real malware is used or committed.
@@ -253,14 +280,15 @@ changes with `npm run build && npm run preview`.
 | Code quality   | ESLint 10 with typescript-eslint, Prettier                                               |
 | CI and hosting | GitHub Actions (SHA-pinned actions), GitHub Pages or any static host                     |
 
-The only runtime dependencies are `react` and `react-dom`.
+The only runtime dependencies are `react` and `react-dom`. The interface is set in
+[Archivo](https://github.com/Omnibus-Type/Archivo), which is bundled with the app.
 
 ## Project structure
 
 ```text
 src/
 ├── app/                        App shell and styles
-├── components/                 layout · upload (drop zone, samples) · scanner · results · icons
+├── components/                 layout · upload (drop zone, samples) · scanner · results · batch · icons
 ├── config/                     size and time limits
 ├── features/
 │   ├── pdf-analysis/
@@ -269,7 +297,7 @@ src/
 │   │   ├── assessment/         triage rules and explanations
 │   │   ├── validation/         file checks and name sanitizing
 │   │   ├── reports/            JSON report export
-│   │   ├── hooks/              upload → scan → assess workflow
+│   │   ├── hooks/              upload → scan → assess workflow, one file or many
 │   │   └── types/              shared result types
 │   └── samples/                harmless sample PDFs generated in the browser
 ├── security/                   Trusted Types policy
@@ -308,11 +336,11 @@ host works too: upload the contents of `dist/`.
 
 - Decryption of documents protected only by an empty user password.
 - Recursive scanning of attached PDFs.
-- Batch triage of several files with a combined report.
 
 ## Credits and licence
 
 PDF Signal is released under the [MIT licence](LICENSE). It is an independent implementation
 inspired by, and verified against, [PDFiD](https://blog.didierstevens.com/programs/pdf-tools/)
 by Didier Stevens, whose source code is in the public domain. No pdfid.py code is included, and
-PDF Signal is not affiliated with or endorsed by its author.
+PDF Signal is not affiliated with or endorsed by its author. The Archivo typeface is licensed under
+the [SIL Open Font License 1.1](public/licenses/archivo-OFL.txt).

@@ -32,7 +32,7 @@ describe('results presentation', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: /^Results for javascript-open-action\.pdf/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText('What to do:').parentElement).toHaveTextContent(
+    expect(screen.getByTestId('assessment-advice')).toHaveTextContent(
       /Do not open this file in a PDF reader/,
     );
   });
@@ -70,10 +70,10 @@ describe('results presentation', () => {
 
   it('uses a calm tone and next step for a clean file', async () => {
     await renderResults('minimal');
-    expect(screen.getByText('What to do:').parentElement).toHaveTextContent(
+    expect(screen.getByTestId('assessment-advice')).toHaveTextContent(
       /Open the file with your usual care/,
     );
-    expect(screen.queryByTestId('threat-alert')).not.toBeInTheDocument();
+    expect(document.getElementById('section-assessment')).toHaveClass('verdict--none-detected');
   });
 });
 
@@ -96,7 +96,9 @@ describe('focus and page title', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Scan anyway (forced mode)' }));
     await screen.findByRole('heading', { name: /^Results for notes\.pdf/ });
-    expect(document.title).toBe('Inconclusive · notes.pdf · PDF Signal');
+    await waitFor(() => {
+      expect(document.title).toBe('Inconclusive · notes.pdf · PDF Signal');
+    });
     await user.click(screen.getAllByRole('button', { name: 'Scan another file' })[0]!);
     expect(document.title).toBe('PDF Signal · Local PDF security triage');
   });
