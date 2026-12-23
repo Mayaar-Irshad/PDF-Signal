@@ -13,6 +13,7 @@ import { formatBytes } from '../../features/pdf-analysis/validation/validatePdfF
 import { FileMapView } from '../results/FileMapView';
 import { LEVEL_LABELS } from '../results/labels';
 import { FilePicker } from '../upload/FilePicker';
+import { LevelBar } from './LevelBar';
 import { describeBatch, isPending, reasonFor, sortByUrgency } from './batchOrder';
 
 function BatchRow({
@@ -184,7 +185,12 @@ export function BatchResults({
           value={finished}
         />
       )}
-      {complete && <p className="batch__summary">{describeBatch(items)}.</p>}
+      {complete && (
+        <div className="batch__overview">
+          <LevelBar items={items} />
+          <p className="batch__summary">{describeBatch(items)}.</p>
+        </div>
+      )}
       {omitted > 0 && (
         <p className="note">
           A batch holds {APP_CONFIG.maxBatchFiles} files, so {omitted} were left out. Start over to

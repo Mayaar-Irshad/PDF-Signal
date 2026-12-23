@@ -16,12 +16,18 @@ function ExplanationList({ name }: { readonly name: string }) {
   const explanation = explanationFor(name);
   return (
     <dl className="explanation">
-      <dt>What it is</dt>
-      <dd>{explanation.whatItIs}</dd>
-      <dt>Why analysts look closer</dt>
-      <dd>{explanation.whyInvestigate}</dd>
-      <dt>What it can and cannot tell you</dt>
-      <dd>{explanation.limits}</dd>
+      <div>
+        <dt>What it is</dt>
+        <dd>{explanation.whatItIs}</dd>
+      </div>
+      <div>
+        <dt>Why analysts look closer</dt>
+        <dd>{explanation.whyInvestigate}</dd>
+      </div>
+      <div>
+        <dt>What it can and cannot tell you</dt>
+        <dd>{explanation.limits}</dd>
+      </div>
     </dl>
   );
 }

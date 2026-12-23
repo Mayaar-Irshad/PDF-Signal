@@ -1,6 +1,7 @@
 /*
- * Design tokens. The palette comes from a security envelope: blue ink, the pale tint printed
- * inside it, a highlighter for things to review and a red stamp that is used only for danger.
+ * Design tokens. The look comes from security printing: ultramarine ink and the fine wave pattern
+ * inside an envelope, white paper on top of it, a highlighter for things to review and a red
+ * stamp that is used only for danger.
  * Text colours meet WCAG 2.2 AA on their backgrounds in both themes. No level is ever green,
  * because no result means "safe".
  */
@@ -37,16 +38,16 @@
     ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* The width of the one typeface carries the hierarchy. */
-  --width-display: 118%;
+  --width-display: 116%;
   --width-text: 100%;
-  --width-label: 88%;
+  --width-label: 90%;
 
   --text-sm: 0.875rem;
   --text-md: 1rem;
   --text-lg: 1.1875rem;
-  --text-xl: 1.5rem;
-  --text-2xl: clamp(1.6rem, 1.1rem + 2vw, 2.4rem);
-  --text-3xl: clamp(2.3rem, 1.2rem + 4.4vw, 4.4rem);
+  --text-xl: 1.625rem;
+  --text-2xl: clamp(1.75rem, 1.1rem + 2.4vw, 2.75rem);
+  --text-3xl: clamp(2.6rem, 0.8rem + 4.6vw, 5rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -55,84 +56,99 @@
   --space-5: 1.5rem;
   --space-6: 2.25rem;
   --space-7: 3.5rem;
-  --space-8: 5rem;
+  --space-8: 5.5rem;
 
-  --radius: 3px;
-  --page-width: 74rem;
-  --gutter: clamp(1rem, 4vw, 2.5rem);
+  /* Controls are rounded, sheets barely, and the drawn pages not at all, like paper. */
+  --radius: 6px;
+  --radius-sheet: 8px;
+  --radius-mark: 4px;
+  --page-width: 75rem;
+  --gutter: clamp(1.125rem, 4vw, 2.5rem);
 
-  --color-ink: #17204f;
-  --color-ground: #e6eaf7;
+  --color-ground: #f3f5fc;
   --color-sheet: #ffffff;
-  --color-text: #17204f;
-  --color-muted: #48517f;
-  --color-line: #bcc5e4;
-  --color-control: #6a75a8;
-  --color-primary: #2a3aa8;
-  --color-primary-strong: #1b2780;
+  --color-text: #141b45;
+  --color-muted: #4e5782;
+  --color-line: #d8deef;
+  --color-control: #7681b0;
+  --color-primary: #2438c4;
+  --color-primary-strong: #18289a;
   --color-on-primary: #ffffff;
-  --color-focus: #2a3aa8;
-  --color-selected: #d3daf5;
+  --color-focus: #2438c4;
+  --color-selected: #e4e9fb;
+
+  /* The coloured area of the start page, and the footer. */
+  --color-brand: #2338c6;
+  --color-on-brand: #ffffff;
+  --color-on-brand-soft: #d5dcff;
+  --color-foot: #141b45;
 
   /* Levels: a band with its text, and a text colour with a soft background. */
-  --band-none: #cbd4f3;
-  --band-review: #ffd84a;
-  --band-multiple: #ffa94d;
-  --band-high: #c81e33;
-  --band-inconclusive: #cdc3ea;
-  --on-band: #17204f;
+  --band-none: #d6defa;
+  --band-review: #ffd640;
+  --band-multiple: #ffa445;
+  --band-high: #c4162d;
+  --band-inconclusive: #d9d0f2;
+  --on-band: #141b45;
   --on-band-high: #ffffff;
-  --color-danger: #b3152a;
-  --color-danger-soft: #fde8ea;
-  --color-caution: #944000;
-  --color-caution-soft: #ffefdc;
+  --color-danger: #b01128;
+  --color-danger-soft: #fdecee;
+  --color-caution: #8f3d00;
+  --color-caution-soft: #fff1e0;
   --color-review: #6b5000;
-  --color-review-soft: #fff5cc;
+  --color-review-soft: #fff7d6;
 
   /* The map of the file. */
   --map-page: #ffffff;
-  --map-structure: #ced6f2;
-  --map-text: #8794d6;
-  --map-data: #2f3f9e;
+  --map-structure: #cfd8f5;
+  --map-text: #8493de;
+  --map-data: #2c3da6;
   --map-stray: #e07a00;
   --map-outside: #a7a9b8;
   --mark-danger: #e0142e;
   --mark-caution: #ff8a1f;
   --mark-review: #ffd11a;
   --mark-context: #ffffff;
-  --mark-edge: #17204f;
+  --mark-edge: #141b45;
+
+  --shadow-page: 0 1px 2px rgb(20 27 69 / 0.16), 0 1.5rem 2.75rem -1rem rgb(20 27 69 / 0.42);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-ground: #131a40;
-    --color-sheet: #1c2555;
+    --color-ground: #0c112e;
+    --color-sheet: #151c44;
     --color-text: #eceffd;
-    --color-muted: #b3bce6;
-    --color-line: #38437e;
-    --color-control: #8c97cf;
-    --color-primary: #b5c0ff;
+    --color-muted: #aeb8e4;
+    --color-line: #2a346a;
+    --color-control: #7f8bc8;
+    --color-primary: #b3beff;
     --color-primary-strong: #d2d9ff;
-    --color-on-primary: #17204f;
-    --color-focus: #ffd84a;
-    --color-selected: #2f3a78;
+    --color-on-primary: #141b45;
+    --color-focus: #ffd640;
+    --color-selected: #222c62;
 
-    --band-none: #35417f;
+    --color-brand: #1f31ad;
+    --color-foot: #080c22;
+
+    --band-none: #2a3778;
     --on-band-none: #eceffd;
-    --band-inconclusive: #554a86;
+    --band-inconclusive: #4d437e;
     --color-danger: #ffa3ad;
-    --color-danger-soft: #4b1c3c;
+    --color-danger-soft: #431a38;
     --color-caution: #ffb978;
-    --color-caution-soft: #45304a;
+    --color-caution-soft: #3d2b45;
     --color-review: #ffdf6b;
-    --color-review-soft: #3a3752;
+    --color-review-soft: #33314c;
 
-    --map-page: #1c2555;
-    --map-structure: #37427f;
+    --map-page: #1b2453;
+    --map-structure: #37437f;
     --map-text: #6272c9;
     --map-data: #aab6ff;
     --map-outside: #7d8099;
-    --mark-context: #131a40;
+    --mark-context: #0c112e;
     --mark-edge: #ffffff;
+
+    --shadow-page: 0 1px 2px rgb(0 0 0 / 0.4), 0 1.5rem 2.75rem -1rem rgb(0 0 0 / 0.7);
   }
 }

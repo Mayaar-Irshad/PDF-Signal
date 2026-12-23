@@ -5,6 +5,7 @@ import type {
   Finding,
   FindingSeverity,
 } from '../../features/pdf-analysis/types/analysis';
+import { SecurityPattern } from '../brand/SecurityPattern';
 import { WarningIcon } from '../icons/WarningIcon';
 
 const SEVERITY_LABELS: Record<FindingSeverity, string> = {
@@ -45,13 +46,11 @@ function FindingItem({
 }) {
   return (
     <li className={`finding finding--${finding.severity}`}>
-      <div className="finding__header">
-        <span className={`badge badge--${finding.severity}`}>
-          {finding.severity === 'critical' && <WarningIcon className="badge__icon" />}
-          {SEVERITY_LABELS[finding.severity]}
-        </span>
-        <h4 className="finding__title">{finding.title}</h4>
-      </div>
+      <span className={`badge badge--${finding.severity}`}>
+        {finding.severity === 'critical' && <WarningIcon className="badge__icon" />}
+        {SEVERITY_LABELS[finding.severity]}
+      </span>
+      <h4 className="finding__title">{finding.title}</h4>
       <p>{finding.detail}</p>
       <p className="finding__evidence">
         Evidence:{' '}
@@ -106,6 +105,7 @@ export function Verdict({ assessment, children }: VerdictProps) {
       aria-labelledby="assessment-heading"
     >
       <div className="verdict__band">
+        <SecurityPattern className="verdict__pattern" />
         <h2 id="assessment-heading" className="verdict__headline" data-testid="assessment-headline">
           {assessment.headline}
         </h2>

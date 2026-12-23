@@ -1,7 +1,7 @@
 import type { FileMap, FileMapCell } from '../../features/pdf-analysis/types/analysis';
 
 /**
- * The layout of a made-up document, drawn on the drop target: a header and page objects, a few
+ * The layout of a made-up document, drawn on the start page: a header and page objects, a few
  * text and image streams, and the structure at the end of the file.
  */
 const LAYOUT: readonly (readonly [FileMapCell, number])[] = [
@@ -25,6 +25,10 @@ export const EXAMPLE_MAP: FileMap = {
   columns: 24,
   rows: 34,
   cells: LAYOUT.flatMap(([kind, count]) => new Array<FileMapCell>(count).fill(kind)),
-  markers: [],
+  markers: [
+    { name: '/OpenAction', offset: 0, cell: 3 * 24 + 17 },
+    { name: '/JavaScript', offset: 0, cell: 14 * 24 + 7 },
+    { name: '/EmbeddedFile', offset: 0, cell: 25 * 24 + 13 },
+  ],
   markersOmitted: 0,
 };

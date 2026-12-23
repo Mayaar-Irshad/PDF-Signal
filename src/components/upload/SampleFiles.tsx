@@ -5,6 +5,16 @@ import {
   SAMPLES,
   type SampleDefinition,
 } from '../../features/samples/samplePdfs';
+import type { KeywordInterpretation } from '../../features/pdf-analysis/types/analysis';
+import { SAMPLE_MAPS } from '../landing/sampleMaps';
+import { FileMapView } from '../results/FileMapView';
+
+const RUNS_CODE = ['/OpenAction', '/JavaScript', '/JS'].map((name): KeywordInterpretation => ({
+  name,
+  status: 'danger',
+  text: '',
+  hiddenCount: 0,
+}));
 
 interface SampleFilesProps {
   readonly onFileSelected: (file: File) => void;
@@ -24,8 +34,8 @@ export function SampleFiles({ onFileSelected }: SampleFilesProps) {
 
   return (
     <section className="samples" aria-labelledby="samples-heading">
-      <h2 id="samples-heading" className="samples__title">
-        Or try a harmless sample
+      <h2 id="samples-heading" className="landing-heading">
+        No suspicious file at hand? Try a harmless one
       </h2>
       <ul className="samples__list">
         {samples.map((sample) => (
@@ -37,8 +47,13 @@ export function SampleFiles({ onFileSelected }: SampleFilesProps) {
                 choose(sample);
               }}
             >
-              <span className="sample-button__title">{sample.title}</span>
-              <span className="sample-button__description">{sample.description}</span>
+              <span className="sample-button__page">
+                <FileMapView map={SAMPLE_MAPS[sample.id]} interpretations={RUNS_CODE} highRisk />
+              </span>
+              <span className="sample-button__text">
+                <span className="sample-button__title">{sample.title}</span>{' '}
+                <span className="sample-button__description">{sample.description}</span>
+              </span>
             </button>
           </li>
         ))}

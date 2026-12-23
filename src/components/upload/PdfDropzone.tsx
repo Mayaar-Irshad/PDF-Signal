@@ -1,13 +1,13 @@
 import { useId, useState, type DragEvent, type Ref } from 'react';
 import { formatBytes } from '../../features/pdf-analysis/validation/validatePdfFile';
-import { FileMapView } from '../results/FileMapView';
-import { EXAMPLE_MAP } from './exampleMap';
 import { FilePicker } from './FilePicker';
 
 interface PdfDropzoneProps {
   readonly onFilesSelected: (files: readonly File[]) => void;
   readonly maxFileSizeBytes: number;
   readonly pickerButtonRef?: Ref<HTMLButtonElement>;
+  /** A file is being dragged over the page, which accepts it anywhere. */
+  readonly highlighted?: boolean;
 }
 
 function containsFiles(event: DragEvent<HTMLElement>): boolean {
@@ -15,13 +15,14 @@ function containsFiles(event: DragEvent<HTMLElement>): boolean {
 }
 
 /**
- * The page-shaped drop target, with a file-picker button for keyboard and touch users. One file
+ * The drop target, with a file-picker button for keyboard and touch users. One file
  * opens its result; several are scanned as a batch.
  */
 export function PdfDropzone({
   onFilesSelected,
   maxFileSizeBytes,
   pickerButtonRef,
+  highlighted = false,
 }: PdfDropzoneProps) {
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
@@ -55,9 +56,10 @@ export function PdfDropzone({
     onFilesSelected(files);
   };
 
+  const active = dragging || highlighted;
   return (
     <section
-      className={`dropzone${dragging ? ' dropzone--active' : ''}`}
+      className={`dropzone${active ? ' dropzone--active' : ''}`}
       aria-labelledby={`${hintId}-title`}
       data-testid="dropzone"
       onDragEnter={handleDragOver}
@@ -65,16 +67,10 @@ export function PdfDropzone({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <FileMapView map={EXAMPLE_MAP} interpretations={[]} highRisk={false} />
-      <div className="dropzone__content">
+      <div className="dropzone__text">
         <h2 id={`${hintId}-title`} className="dropzone__title">
-          {dragging ? 'Drop to scan' : 'Drop PDFs here'}
+          {active ? 'Drop to scan' : 'Drop PDFs here'}
         </h2>
-        <FilePicker
-          onFilesSelected={onFilesSelected}
-          buttonRef={pickerButtonRef}
-          describedBy={hintId}
-        />
         <p id={hintId} className="dropzone__hint">
           One or many, up to {formatBytes(maxFileSizeBytes)} each. They stay on this device.
         </p>
@@ -84,6 +80,11 @@ export function PdfDropzone({
           </p>
         )}
       </div>
+      <FilePicker
+        onFilesSelected={onFilesSelected}
+        buttonRef={pickerButtonRef}
+        describedBy={hintId}
+      />
     </section>
   );
 }

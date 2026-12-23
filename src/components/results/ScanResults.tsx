@@ -2,6 +2,7 @@ import type { Ref } from 'react';
 import type { AnalysisResult } from '../../features/pdf-analysis/hooks/usePdfAnalysis';
 import type { DownloadOutcome } from '../../features/pdf-analysis/reports/exportJsonReport';
 import type { ValidationIssue } from '../../features/pdf-analysis/validation/validatePdfFile';
+import { formatBytes } from '../../features/pdf-analysis/validation/validatePdfFile';
 import { UploadValidationMessage } from '../upload/UploadValidationMessage';
 import { DeepAnalysis } from './DeepAnalysis';
 import { DocumentNames } from './DocumentNames';
@@ -11,6 +12,7 @@ import { KeywordResultsTable } from './KeywordResultsTable';
 import { ReportActions } from './ReportActions';
 import { ScanSummary } from './ScanSummary';
 import { StructureDetails } from './StructureDetails';
+import { useVisibleSection } from './useVisibleSection';
 import { Verdict } from './Verdict';
 
 interface ScanResultsProps {
@@ -46,13 +48,23 @@ export function ScanResults({
     { id: 'section-summary', label: 'File details', shown: true },
     { id: 'section-report', label: 'Report', shown: true },
   ].filter((section) => section.shown);
+  const visible = useVisibleSection(sections.map((section) => section.id));
+  const { header } = scan;
 
   return (
     <div className="results">
       <div className="results__intro">
-        <h2 ref={headingRef} tabIndex={-1} className="results__title">
-          Results for <span className="breakable">{file.name}</span>
-        </h2>
+        <div className="results__file">
+          <h2 ref={headingRef} tabIndex={-1} className="results__title">
+            <span className="results__label">Results for</span>{' '}
+            <span className="breakable">{file.name}</span>
+          </h2>
+          <p className="results__meta">
+            {formatBytes(scan.sizeBytes)}
+            {header.versionRecognized && `, PDF ${header.version ?? ''}`}, checked in{' '}
+            {Math.max(1, Math.round(scan.durationMs + (scan.deep?.durationMs ?? 0)))} ms
+          </p>
+        </div>
         <button type="button" className="button" onClick={onReset}>
           {resetLabel}
         </button>
@@ -72,7 +84,12 @@ export function ScanResults({
           <ul>
             {sections.map((section) => (
               <li key={section.id}>
-                <a href={`#${section.id}`}>{section.label}</a>
+                <a
+                  href={`#${section.id}`}
+                  aria-current={visible === section.id ? 'location' : undefined}
+                >
+                  {section.label}
+                </a>
               </li>
             ))}
           </ul>

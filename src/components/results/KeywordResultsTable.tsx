@@ -188,9 +188,11 @@ export function KeywordResultsTable({
               return (
                 <tr key={keyword.name} className={rowClass}>
                   <th scope="row">
-                    {danger && <WarningIcon className="inline-warning" />}
-                    <code className="keyword-name">{keyword.name}</code>{' '}
-                    <span className="keyword-label">{keyword.label}</span>
+                    <span className="keyword-cell">
+                      {danger && <WarningIcon className="inline-warning" />}
+                      <code className="keyword-name">{keyword.name}</code>{' '}
+                      <span className="keyword-label">{keyword.label}</span>
+                    </span>
                   </th>
                   <td className="num">{keyword.count}</td>
                   <td className={keyword.hexcodeCount > 0 ? 'num num--alert' : 'num'}>

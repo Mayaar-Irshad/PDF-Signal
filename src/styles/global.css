@@ -18,7 +18,8 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   font-stretch: var(--width-text);
-  line-height: 1.55;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -28,6 +29,7 @@ h4 {
   margin: 0;
   line-height: 1.2;
   font-weight: 700;
+  text-wrap: balance;
 }
 
 h3 {
@@ -100,16 +102,24 @@ details > summary {
   align-items: center;
   justify-content: center;
   min-height: 2.75rem;
-  padding: 0 1.1rem;
+  padding: 0 1.15rem;
   border: 1.5px solid var(--color-control);
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--color-sheet);
   color: var(--color-text);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+.button:active {
+  translate: 0 1px;
 }
 
 .button:hover {
+  border-color: var(--color-primary);
   background: var(--color-selected);
 }
 
@@ -147,8 +157,8 @@ details > summary {
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
-  padding: 0.05rem 0.45rem;
-  border-radius: var(--radius);
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-mark);
   font-size: var(--text-sm);
   font-weight: 650;
   font-stretch: var(--width-label);

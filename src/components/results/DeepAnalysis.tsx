@@ -218,16 +218,16 @@ export function DeepAnalysis({ deep, highRisk }: DeepAnalysisProps) {
                 key={pattern.id}
                 className={`finding finding--${pattern.severity === 'high' ? 'critical' : pattern.severity === 'medium' ? 'review' : 'informational'}`}
               >
+                <span
+                  className={`badge badge--${pattern.severity === 'high' ? 'danger' : pattern.severity === 'medium' ? 'review' : 'informational'}`}
+                >
+                  {pattern.severity === 'high'
+                    ? 'High'
+                    : pattern.severity === 'medium'
+                      ? 'Medium'
+                      : 'Low'}
+                </span>
                 <div className="finding__header">
-                  <span
-                    className={`badge badge--${pattern.severity === 'high' ? 'danger' : pattern.severity === 'medium' ? 'review' : 'informational'}`}
-                  >
-                    {pattern.severity === 'high'
-                      ? 'High'
-                      : pattern.severity === 'medium'
-                        ? 'Medium'
-                        : 'Low'}
-                  </span>
                   <h4 className="finding__title">{pattern.label}</h4>
                   <span className="muted small">
                     in {pattern.scripts === 1 ? '1 script' : `${pattern.scripts} scripts`}

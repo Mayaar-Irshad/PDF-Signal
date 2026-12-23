@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeBatch, isPending } from '../components/batch/batchOrder';
 import { BatchResults } from '../components/batch/BatchResults';
+import { SecurityPattern } from '../components/brand/SecurityPattern';
 import { AppFooter } from '../components/layout/AppFooter';
 import { AppHeader } from '../components/layout/AppHeader';
+import { HeroScan } from '../components/landing/HeroScan';
+import { WhatItFinds } from '../components/landing/WhatItFinds';
 import { Limitations } from '../components/layout/Limitations';
 import { PrivacyNotice } from '../components/layout/PrivacyNotice';
 import { LEVEL_LABELS } from '../components/results/labels';
@@ -238,7 +241,7 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <AppHeader />
+      <AppHeader onBrand={showUpload} />
       <main id="main" className="app-main" tabIndex={-1}>
         <div className="visually-hidden" role="status" aria-live="polite" data-testid="announcer">
           {inBatch ? batchAnnouncement(batch.items) : announcementFor(state)}
@@ -247,6 +250,7 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
         {showUpload && (
           <>
             <div className="landing">
+              <SecurityPattern className="security-pattern--fade" />
               <section className="landing__intro" aria-labelledby="hero-title">
                 <h2 id="hero-title" className="landing__title">
                   {APP_CONFIG.tagline}
@@ -259,14 +263,17 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
                 {state.status === 'invalid' && (
                   <UploadValidationMessage issues={state.issues} fileName={state.file.name} />
                 )}
+                <PdfDropzone
+                  onFilesSelected={selectFiles}
+                  maxFileSizeBytes={APP_CONFIG.maxFileSizeBytes}
+                  pickerButtonRef={pickerButtonRef}
+                  highlighted={dragging}
+                />
               </section>
-              <PdfDropzone
-                onFilesSelected={selectFiles}
-                maxFileSizeBytes={APP_CONFIG.maxFileSizeBytes}
-                pickerButtonRef={pickerButtonRef}
-              />
-              <SampleFiles onFileSelected={selectFile} />
+              <HeroScan />
             </div>
+            <SampleFiles onFileSelected={selectFile} />
+            <WhatItFinds />
             <div className="about">
               <Limitations />
               <PrivacyNotice />
