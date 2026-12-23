@@ -96,7 +96,9 @@ describe('focus and page title', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Scan anyway (forced mode)' }));
     await screen.findByRole('heading', { name: /^Results for notes\.pdf/ });
-    expect(document.title).toBe('Inconclusive · notes.pdf · PDF Signal');
+    await waitFor(() => {
+      expect(document.title).toBe('Inconclusive · notes.pdf · PDF Signal');
+    });
     await user.click(screen.getAllByRole('button', { name: 'Scan another file' })[0]!);
     expect(document.title).toBe('PDF Signal · Local PDF security triage');
   });
