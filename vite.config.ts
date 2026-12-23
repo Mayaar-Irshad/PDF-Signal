@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { prerender } from './site/prerenderPlugin.ts';
 import packageJson from './package.json' with { type: 'json' };
 
 /**
@@ -49,7 +50,7 @@ export default defineConfig({
   // A relative base lets the same build run from a GitHub Pages project subpath
   // (https://<user>.github.io/<repository>/) or from a domain root without changes.
   base: './',
-  plugins: [react(), contentSecurityPolicy()],
+  plugins: [react(), prerender(CONTENT_SECURITY_POLICY), contentSecurityPolicy()],
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
   },
@@ -91,6 +92,7 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: [
         'src/main.tsx',
+        'src/prerender.tsx',
         'src/vite-env.d.ts',
         'src/features/pdf-analysis/worker/pdfScan.worker.ts',
       ],

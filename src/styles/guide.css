@@ -1,0 +1,115 @@
+/* Guides: static reading pages, and the links to them on the start page. */
+.guide {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 44rem;
+  padding-top: var(--space-7);
+}
+
+.guide > *,
+.guide__group > * {
+  min-width: 0;
+}
+
+.guide__title {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  font-stretch: var(--width-display);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+}
+
+.guide__lead {
+  color: var(--color-muted);
+  font-size: var(--text-lg);
+}
+
+.guide__action {
+  text-decoration: none;
+}
+
+.guide h2 {
+  margin-top: var(--space-5);
+  font-size: var(--text-xl);
+  font-weight: 750;
+  font-stretch: 108%;
+}
+
+.guide ul,
+.guide ol,
+.guide__terms,
+.guide__group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.guide li::marker {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.guide__terms dt {
+  font-weight: 700;
+}
+
+.guide__table {
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sheet);
+  background: var(--color-sheet);
+}
+
+.guide__table th,
+.guide__table td {
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+}
+
+.guide__table tbody tr {
+  border-top: 1px solid var(--color-line);
+}
+
+.guide__table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.guide__keyword {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.guide__keyword h3 {
+  color: var(--color-primary);
+}
+
+.app-header__home {
+  display: inherit;
+  align-items: inherit;
+  gap: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.guide-links {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-8);
+}
+
+.guide-links__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.guide-links__list h3 {
+  margin-bottom: var(--space-2);
+}
+
+.guide-links__list p {
+  color: var(--color-muted);
+}

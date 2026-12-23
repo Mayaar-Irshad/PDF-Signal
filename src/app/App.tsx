@@ -4,6 +4,7 @@ import { BatchResults } from '../components/batch/BatchResults';
 import { SecurityPattern } from '../components/brand/SecurityPattern';
 import { AppFooter } from '../components/layout/AppFooter';
 import { AppHeader } from '../components/layout/AppHeader';
+import { GuideLinks } from '../components/landing/GuideLinks';
 import { HeroScan } from '../components/landing/HeroScan';
 import { WhatItFinds } from '../components/landing/WhatItFinds';
 import { Limitations } from '../components/layout/Limitations';
@@ -51,7 +52,7 @@ function announcementFor(state: AnalysisState): string {
   }
 }
 
-const BASE_TITLE = 'PDF Signal · Local PDF security triage';
+const BASE_TITLE = 'Check a PDF for malware without uploading it · PDF Signal';
 
 function titleFor(state: AnalysisState): string {
   switch (state.status) {
@@ -252,13 +253,13 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
             <div className="landing">
               <SecurityPattern className="security-pattern--fade" />
               <section className="landing__intro" aria-labelledby="hero-title">
-                <h2 id="hero-title" className="landing__title">
+                <h1 id="hero-title" className="landing__title">
                   {APP_CONFIG.tagline}
-                </h2>
+                </h1>
                 <p className="landing__lead">
-                  PDF Signal looks for what malicious PDFs rely on, such as scripts, automatic
-                  actions, launch commands and hidden attachments, and tells you in plain words what
-                  it found. The file is never opened or displayed.
+                  PDF Signal checks a PDF for signs of malware, such as scripts, automatic actions,
+                  launch commands and hidden attachments, and tells you in plain words what it
+                  found. The file is never uploaded, opened or displayed.
                 </p>
                 {state.status === 'invalid' && (
                   <UploadValidationMessage issues={state.issues} fileName={state.file.name} />
@@ -274,6 +275,7 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
             </div>
             <SampleFiles onFileSelected={selectFile} />
             <WhatItFinds />
+            <GuideLinks />
             <div className="about">
               <Limitations />
               <PrivacyNotice />

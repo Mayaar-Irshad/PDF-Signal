@@ -2,8 +2,9 @@
 import './styles/tokens.css';
 import './styles/global.css';
 import './styles/accessibility.css';
+import './styles/guide.css';
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { installTrustedTypesPolicy } from './security/trustedTypes';
 
@@ -15,8 +16,15 @@ if (container === null) {
   throw new Error('PDF Signal could not find its root element.');
 }
 
-createRoot(container).render(
+const app = (
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );
+
+if (container.hasChildNodes()) {
+  // The production build already contains the start page (see src/prerender.tsx).
+  hydrateRoot(container, app);
+} else {
+  createRoot(container).render(app);
+}
