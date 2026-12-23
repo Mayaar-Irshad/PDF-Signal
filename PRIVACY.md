@@ -15,8 +15,8 @@ Signal is designed so that the file never leaves your device.
 - **Not stored.** The file is not written to local storage, session storage, IndexedDB, the
   Cache API or cookies, and there is no upload history. The application keeps only the scan
   results and the sanitized file name in memory while they are on screen. The worker holding the
-  file bytes is terminated when the scan ends, and choosing "Scan another file" clears the
-  results.
+  file bytes is terminated when the scan ends, and choosing "Scan another file" or "Start over"
+  clears the results.
 - **Not displayed.** PDF Signal never renders the document or shows its text. It shows keyword
   counts, structural facts, PDF names and date values.
 - **Scripts are analysed, not kept.** To check embedded JavaScript for suspicious patterns,
@@ -24,7 +24,9 @@ Signal is designed so that the file never leaves your device.
 
 ## Reports
 
-- Reports are generated in your browser and saved only when you click "Download JSON report".
+- Reports are generated in your browser and saved only when you click "Download JSON report" or
+  "Save combined report". "Copy summary" puts the result, the file name and the hash on your
+  clipboard.
 - A report contains counts, structural findings, the assessment, the file size and SHA-256
   hash, and, by default, the file name. It never contains document text or stream contents.
 - You can leave the file name out (also from the download file name). PDF date values (document

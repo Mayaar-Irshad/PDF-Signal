@@ -1,5 +1,5 @@
 import type { EofAnalysis } from '../types/analysis';
-import { BYTE, isPdfWhitespace } from './byteUtils';
+import { BYTE, indexOfBytes, isPdfWhitespace, latin1ToBytes } from './byteUtils';
 
 /** Token states of pdfid.py `cPDFEOF`, named after the token text they represent. */
 const State = {
@@ -80,6 +80,19 @@ export class EofStateMachine {
     }
   }
 
+  /**
+   * Passes over `count` bytes that contain no marker and end with a byte after which no partial
+   * marker can be pending.
+   */
+  skip(count: number): void {
+    if (count > 0) {
+      if (this.markers > 0) {
+        this.charsAfterLastMarker += count;
+      }
+      this.state = State.EMPTY;
+    }
+  }
+
   /** Applies PDFiD's end-of-data rule: data ending exactly in `%%EOF` counts one marker. */
   finish(): void {
     if (this.state === State.EOF) {
@@ -99,6 +112,39 @@ export class EofStateMachine {
   }
 }
 
+const EOF_MARKER = latin1ToBytes('%%EOF');
+
+/** Bytes after which the state machine can be in a state other than EMPTY. */
+const CAN_LEAVE_STATE = new Uint8Array(256);
+for (const byte of [...EOF_MARKER, BYTE.CR, BYTE.SPACE, BYTE.TAB]) {
+  CAN_LEAVE_STATE[byte] = 1;
+}
+
+/**
+ * Runs the state machine over `bytes[start, end)`, feeding it only the surroundings of each
+ * literal `%%EOF`. Everything in between cannot change the result except through its length.
+ */
+function runStateMachine(machine: EofStateMachine, bytes: Uint8Array, start: number): void {
+  const end = bytes.length;
+  let position = start;
+  let marker = indexOfBytes(bytes, EOF_MARKER, start);
+  while (marker >= 0) {
+    // Start at a byte where the machine is certainly in its empty state.
+    let resume = Math.max(marker, position);
+    while (resume > position && CAN_LEAVE_STATE[bytes[resume - 1] ?? 0] === 1) {
+      resume--;
+    }
+    machine.skip(resume - position);
+    // The marker, the byte that must follow it and a possible LF after a CR.
+    position = Math.max(position, Math.min(end, marker + EOF_MARKER.length + 2));
+    for (let index = resume; index < position; index++) {
+      machine.feed(bytes[index] ?? 0);
+    }
+    marker = indexOfBytes(bytes, EOF_MARKER, marker + EOF_MARKER.length);
+  }
+  machine.skip(end - position);
+}
+
 /**
  * Counts `%%EOF` markers in `bytes[startOffset, end)` and measures data after the last one.
  *
@@ -108,9 +154,7 @@ export class EofStateMachine {
  */
 export function analyzeEof(bytes: Uint8Array, startOffset = 0): EofAnalysis {
   const machine = new EofStateMachine();
-  for (let index = Math.max(0, startOffset); index < bytes.length; index++) {
-    machine.feed(bytes[index] ?? 0);
-  }
+  runStateMachine(machine, bytes, Math.min(bytes.length, Math.max(0, startOffset)));
   machine.finish();
 
   const bytesAfterLastEof = machine.bytesAfterLastEof;

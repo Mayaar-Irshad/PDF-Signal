@@ -32,7 +32,7 @@ export const BYTE = {
 } as const;
 
 /** 1 for `[A-Za-z0-9]`, the only bytes PDFiD accumulates into words. */
-const ALPHANUMERIC = new Uint8Array(256);
+export const ALPHANUMERIC = new Uint8Array(256);
 /** Value of a hexadecimal digit byte, or -1. */
 const HEX_VALUE = new Int8Array(256).fill(-1);
 
@@ -47,10 +47,6 @@ for (let offset = 0; offset < 26; offset++) {
 for (let offset = 0; offset < 6; offset++) {
   HEX_VALUE[0x41 + offset] = 10 + offset;
   HEX_VALUE[0x61 + offset] = 10 + offset;
-}
-
-export function isAlphanumericByte(byte: number): boolean {
-  return ALPHANUMERIC[byte] === 1;
 }
 
 /** Returns the value (0–15) of a hexadecimal digit byte, or -1 for any other byte. */
@@ -96,21 +92,61 @@ export function latin1ToBytes(text: string): Uint8Array {
   return bytes;
 }
 
-/** Finds `needle` in `haystack[from, to)`; the whole needle must fit inside the range. */
+/** Longest needle `indexOfBytes` accepts: positions are kept as bits of a 32-bit integer. */
+const MAX_NEEDLE_LENGTH = 31;
+const positionMasks = new WeakMap<Uint8Array, Int32Array>();
+
+/** For each byte value, the positions (as bits) at which it occurs in the needle. */
+function positionMasksOf(needle: Uint8Array): Int32Array {
+  let masks = positionMasks.get(needle);
+  if (masks === undefined) {
+    if (needle.length === 0 || needle.length > MAX_NEEDLE_LENGTH) {
+      throw new RangeError('indexOfBytes needs a needle of 1 to 31 bytes');
+    }
+    masks = new Int32Array(256);
+    for (const [index, byte] of needle.entries()) {
+      masks[byte] = (masks[byte] ?? 0) | (1 << index);
+    }
+    positionMasks.set(needle, masks);
+  }
+  return masks;
+}
+
+/**
+ * Finds `needle` in `haystack[from, to)`; the whole needle must fit inside the range.
+ *
+ * Any occurrence of an n-byte needle covers exactly one of every n-th byte, so only those bytes
+ * are inspected, and the comparison is done only where one of them belongs to the needle.
+ * Needles must not be modified after their first use, because their lookup table is cached.
+ */
 export function indexOfBytes(
   haystack: Uint8Array,
   needle: Uint8Array,
   from = 0,
   to = haystack.length,
 ): number {
-  const limit = Math.min(to, haystack.length) - needle.length;
-  outer: for (let index = Math.max(0, from); index <= limit; index++) {
-    for (let offset = 0; offset < needle.length; offset++) {
-      if (haystack[index + offset] !== needle[offset]) {
-        continue outer;
+  const size = needle.length;
+  const end = Math.min(to, haystack.length);
+  const start = Math.max(0, from);
+  if (start + size > end) {
+    return -1;
+  }
+  const masks = positionMasksOf(needle);
+  for (let probe = start + size - 1; probe < end; probe += size) {
+    // The highest position gives the earliest candidate.
+    let mask = masks[haystack[probe] ?? 0] ?? 0;
+    while (mask !== 0) {
+      const position = 31 - Math.clz32(mask);
+      const candidate = probe - position;
+      let matched = 0;
+      while (matched < size && haystack[candidate + matched] === needle[matched]) {
+        matched++;
       }
+      if (matched === size && candidate + size <= end) {
+        return candidate;
+      }
+      mask ^= 1 << position;
     }
-    return index;
   }
   return -1;
 }

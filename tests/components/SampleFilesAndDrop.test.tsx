@@ -62,7 +62,7 @@ describe('dropping a file anywhere', () => {
     const enter = new Event('dragenter', { bubbles: true });
     Object.defineProperty(enter, 'dataTransfer', { value: { types: ['Files'] } });
     fireEvent(window, enter);
-    expect(await screen.findByTestId('drop-overlay')).toHaveTextContent('Drop the file to scan it');
+    expect(await screen.findByTestId('drop-overlay')).toHaveTextContent('Drop to scan');
     const leave = new Event('dragleave', { bubbles: true });
     Object.defineProperty(leave, 'dataTransfer', { value: { types: ['Files'] } });
     fireEvent(window, leave);
@@ -71,10 +71,14 @@ describe('dropping a file anywhere', () => {
     });
   });
 
-  it('ignores drops of several files and drops already handled by the drop zone', () => {
+  it('checks several dropped files together', async () => {
     render(<App createScanClient={() => inProcessClient()} />);
-    expect(dropOnWindow([pdf('minimal'), pdf('minimal')]).defaultPrevented).toBe(true);
-    expect(screen.queryByText(/Checking file/)).not.toBeInTheDocument();
+    expect(dropOnWindow([pdf('minimal'), pdf('dates')]).defaultPrevented).toBe(true);
+    expect(await screen.findByRole('heading', { name: '2 files checked' })).toBeInTheDocument();
+  });
+
+  it('ignores drops already handled by the drop zone', () => {
+    render(<App createScanClient={() => inProcessClient()} />);
     fireEvent.drop(screen.getByTestId('dropzone'), {
       dataTransfer: { files: [pdf('minimal')], types: ['Files'] },
     });

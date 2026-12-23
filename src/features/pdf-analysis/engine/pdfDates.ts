@@ -19,6 +19,11 @@ export class PdfDateParser {
   private timezoneSign = '';
   private timezone = '';
 
+  /** True when no date is being read, so only a `D` can start one. */
+  get isIdle(): boolean {
+    return this.state === 0;
+  }
+
   /** Feeds one byte; returns the completed date when this byte finishes one. */
   feed(byte: number): string | null {
     if (byte === BYTE.UPPER_D) {
@@ -84,4 +89,26 @@ export class PdfDateParser {
     }
     return null;
   }
+}
+
+/**
+ * Reads the date whose `D:` ends at `colon`, or returns null when there is none. Every date
+ * starts with those two bytes and a later `D` always starts over, so feeding the parser from
+ * each `D:` finds exactly the dates that feeding it the whole file would.
+ */
+export function readDateAt(bytes: Uint8Array, colon: number): string | null {
+  const parser = new PdfDateParser();
+  parser.feed(BYTE.UPPER_D);
+  parser.feed(BYTE.COLON);
+  for (let index = colon + 1; index < bytes.length; index++) {
+    const byte = bytes[index] ?? 0;
+    if (byte === BYTE.UPPER_D) {
+      return null;
+    }
+    const date = parser.feed(byte);
+    if (date !== null || parser.isIdle) {
+      return date;
+    }
+  }
+  return null;
 }

@@ -2,7 +2,6 @@
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
 /* Content available to assistive technology but not shown on screen. */
@@ -24,9 +23,9 @@
   top: -3rem;
   z-index: 10;
   padding: var(--space-2) var(--space-4);
-  background: var(--color-surface);
+  background: var(--color-sheet);
   border: 2px solid var(--color-focus);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   font-weight: 600;
 }
 
@@ -47,8 +46,9 @@
 
 @media (forced-colors: active) {
   .badge,
-  .card,
-  .button {
+  .level,
+  .button,
+  .swatch {
     border: 1px solid CanvasText;
   }
 }

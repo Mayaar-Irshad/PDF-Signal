@@ -10,7 +10,7 @@ import {
 import { analyzeEof } from './analyzeEof';
 import { analyzePdfHeader } from './analyzePdfHeader';
 import { COLORS_COUNTER, PDFID_KEYWORDS, PDFID_REFERENCE_VERSION } from './pdfidKeywords';
-import { scanKeywords, type KeywordScanOutput } from './scanKeywords';
+import { scanKeywords, type KeywordScanOutput, type ScanObserver } from './scanKeywords';
 
 export const ENGINE_VERSION = '1.3.0';
 
@@ -40,6 +40,8 @@ export interface ScanOptions {
   /** SHA-256 computed by the caller, if available. */
   readonly sha256?: string | null;
   readonly limits?: Partial<ScanLimits>;
+  /** Learns the positions of streams and keywords, for example to draw a map of the file. */
+  readonly observer?: ScanObserver;
   /** Receives scan progress as a fraction between 0 and 1. */
   readonly onProgress?: (fraction: number) => void;
   /** Clock used for timestamps; injectable for deterministic tests. */
@@ -164,6 +166,12 @@ function countOf(keywords: readonly KeywordCount[], name: string): number {
   return keywords.find((keyword) => keyword.name === name)?.count ?? 0;
 }
 
+/** A finished scan that only lacks the file hash. */
+export interface PreparedScan {
+  readonly keywordScanPerformed: boolean;
+  readonly finish: (sha256: string | null) => ScanResult;
+}
+
 /**
  * Scans PDF bytes with PDFiD 0.2.10 semantics, always including PDFiD's "extra data"
  * (`--extra`: %%EOF analysis, entropy and dates).
@@ -172,110 +180,122 @@ function countOf(keywords: readonly KeywordCount[], name: string): number {
  * header is found and `force` is not set, the keyword scan is skipped, as in PDFiD.
  */
 export function scanPdf(bytes: Uint8Array, options: ScanOptions = {}): ScanResult {
+  return prepareScan(bytes, options).finish(options.sha256 ?? null);
+}
+
+/** Like `scanPdf`, but takes the hash afterwards, so both can be computed at the same time. */
+export function prepareScan(
+  bytes: Uint8Array,
+  options: Omit<ScanOptions, 'sha256'> = {},
+): PreparedScan {
   const now = options.now ?? (() => new Date());
   const startedAt = now();
   const limits: ScanLimits = { ...DEFAULT_SCAN_LIMITS, ...options.limits };
   const force = options.force ?? false;
   const header = analyzePdfHeader(bytes);
-  const messages = headerMessages(header, bytes.length);
-  const sha256 = options.sha256 ?? null;
+  const mode = force && !header.found ? 'forced' : 'standard';
 
-  const base: Pick<
-    ScanResult,
-    'schemaVersion' | 'engine' | 'scannedAt' | 'sizeBytes' | 'sha256' | 'mode' | 'isPdf' | 'header'
-  > = {
-    schemaVersion: SCAN_RESULT_SCHEMA_VERSION,
-    engine: ENGINE_INFO,
-    scannedAt: startedAt.toISOString(),
-    sizeBytes: bytes.length,
-    sha256,
-    mode: force && !header.found ? 'forced' : 'standard',
-    isPdf: header.found,
-    header,
-  };
-
-  if (sha256 === null) {
-    messages.push({
-      severity: 'info',
-      code: 'hash-unavailable',
-      text: 'The SHA-256 hash could not be computed because the Web Crypto API is unavailable in this context.',
+  let keywordScan: KeywordScanOutput | null = null;
+  let eof: ReturnType<typeof analyzeEof> | null = null;
+  if (header.found || force) {
+    const scanLength = Math.max(1, bytes.length - header.scanStartOffset);
+    keywordScan = scanKeywords(bytes, {
+      startOffset: header.scanStartOffset,
+      collectNames: options.collectNames ?? true,
+      maxDistinctNames: limits.maxDistinctNames,
+      maxDates: limits.maxDates,
+      ...(options.observer === undefined ? {} : { observer: options.observer }),
+      ...(options.onProgress === undefined
+        ? {}
+        : {
+            onProgress: (processed: number) => {
+              options.onProgress?.(Math.min(1, (processed - header.scanStartOffset) / scanLength));
+            },
+          }),
     });
+    eof = analyzeEof(bytes, header.scanStartOffset);
+  }
+  const durationMs = now().getTime() - startedAt.getTime();
+  if (keywordScan !== null) {
+    options.onProgress?.(1);
   }
 
-  if (!header.found && !force) {
-    messages.push({
-      severity: 'warning',
-      code: 'not-scanned',
-      text: 'The keyword scan was not run because the file has no PDF header. Choose "Scan anyway" to force it.',
-    });
+  const finish = (sha256: string | null): ScanResult => {
+    const messages = headerMessages(header, bytes.length);
+    if (sha256 === null) {
+      messages.push({
+        severity: 'info',
+        code: 'hash-unavailable',
+        text: 'The SHA-256 hash could not be computed because the Web Crypto API is unavailable in this context.',
+      });
+    }
+    const base = {
+      schemaVersion: SCAN_RESULT_SCHEMA_VERSION,
+      engine: ENGINE_INFO,
+      scannedAt: startedAt.toISOString(),
+      sizeBytes: bytes.length,
+      sha256,
+      mode,
+      isPdf: header.found,
+      header,
+      durationMs,
+    } as const;
+
+    if (keywordScan === null || eof === null) {
+      messages.push({
+        severity: 'warning',
+        code: 'not-scanned',
+        text: 'The keyword scan was not run because the file has no PDF header. Choose "Scan anyway" to force it.',
+      });
+      return {
+        ...base,
+        keywordScanPerformed: false,
+        keywords: [],
+        eof: null,
+        entropy: null,
+        obfuscation: null,
+        structure: null,
+        dates: EMPTY_LIST,
+        names: EMPTY_LIST,
+        messages,
+        compatibilityNotes: compatibilityNotes(header, null),
+        deep: null,
+      };
+    }
+
+    if (!header.found) {
+      messages.push({
+        severity: 'warning',
+        code: 'forced-scan',
+        text: 'Forced scan: the file was scanned although it has no PDF header. Treat the counts with caution.',
+      });
+    }
+    messages.push(...scanMessages(keywordScan, eof));
+    const keywords = buildKeywordCounts(keywordScan);
     return {
       ...base,
-      durationMs: now().getTime() - startedAt.getTime(),
-      keywordScanPerformed: false,
-      keywords: [],
-      eof: null,
-      entropy: null,
-      obfuscation: null,
-      structure: null,
-      dates: EMPTY_LIST,
-      names: EMPTY_LIST,
+      keywordScanPerformed: true,
+      keywords,
+      eof,
+      entropy: keywordScan.entropy,
+      obfuscation: {
+        hexEncodedKeywordOccurrences: keywords.reduce((total, k) => total + k.hexcodeCount, 0),
+        namesWithHexEscapes: keywordScan.namesWithHexEscapes,
+        malformedHexEscapes: keywordScan.malformedHexEscapes,
+      },
+      structure: {
+        objectKeywordsBalanced: countOf(keywords, 'obj') === countOf(keywords, 'endobj'),
+        streamKeywordsBalanced: countOf(keywords, 'stream') === countOf(keywords, 'endstream'),
+        headerAtFileStart: header.offset === 0,
+        endedInsideStream: keywordScan.endedInsideStream,
+        incrementalUpdatesLikely: eof.eofCount > 1,
+      },
+      dates: keywordScan.dates,
+      names: keywordScan.names,
       messages,
-      compatibilityNotes: compatibilityNotes(header, null),
+      compatibilityNotes: compatibilityNotes(header, keywordScan),
       deep: null,
     };
-  }
-
-  if (!header.found) {
-    messages.push({
-      severity: 'warning',
-      code: 'forced-scan',
-      text: 'Forced scan: the file was scanned although it has no PDF header. Treat the counts with caution.',
-    });
-  }
-
-  const scanLength = Math.max(1, bytes.length - header.scanStartOffset);
-  const keywordScan = scanKeywords(bytes, {
-    startOffset: header.scanStartOffset,
-    collectNames: options.collectNames ?? true,
-    maxDistinctNames: limits.maxDistinctNames,
-    maxDates: limits.maxDates,
-    ...(options.onProgress === undefined
-      ? {}
-      : {
-          onProgress: (processed: number) => {
-            options.onProgress?.(Math.min(1, (processed - header.scanStartOffset) / scanLength));
-          },
-        }),
-  });
-  const eof = analyzeEof(bytes, header.scanStartOffset);
-  const keywords = buildKeywordCounts(keywordScan);
-  messages.push(...scanMessages(keywordScan, eof));
-
-  const result: ScanResult = {
-    ...base,
-    durationMs: now().getTime() - startedAt.getTime(),
-    keywordScanPerformed: true,
-    keywords,
-    eof,
-    entropy: keywordScan.entropy,
-    obfuscation: {
-      hexEncodedKeywordOccurrences: keywords.reduce((total, k) => total + k.hexcodeCount, 0),
-      namesWithHexEscapes: keywordScan.namesWithHexEscapes,
-      malformedHexEscapes: keywordScan.malformedHexEscapes,
-    },
-    structure: {
-      objectKeywordsBalanced: countOf(keywords, 'obj') === countOf(keywords, 'endobj'),
-      streamKeywordsBalanced: countOf(keywords, 'stream') === countOf(keywords, 'endstream'),
-      headerAtFileStart: header.offset === 0,
-      endedInsideStream: keywordScan.endedInsideStream,
-      incrementalUpdatesLikely: eof.eofCount > 1,
-    },
-    dates: keywordScan.dates,
-    names: keywordScan.names,
-    messages,
-    compatibilityNotes: compatibilityNotes(header, keywordScan),
-    deep: null,
   };
-  options.onProgress?.(1);
-  return result;
+  return { keywordScanPerformed: keywordScan !== null, finish };
 }

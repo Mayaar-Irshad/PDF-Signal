@@ -1,5 +1,5 @@
 import { APP_CONFIG } from '../../../config/appConfig';
-import type { ScanResult } from '../types/analysis';
+import type { FileMap, ScanResult } from '../types/analysis';
 import { isWorkerResponseMessage, type ScanRequestMessage, type ScanStage } from './protocol';
 
 /** The part of the Worker interface the client uses; tests provide an in-process fake. */
@@ -52,10 +52,14 @@ export interface ScanProgress {
 
 export interface ScanCallbacks {
   readonly onProgress?: (progress: ScanProgress) => void;
+  /** Receives the overview of the file's layout, before the scan resolves. */
+  readonly onFileMap?: (map: FileMap) => void;
   readonly signal?: AbortSignal;
 }
 
 export interface PdfScanClient {
+  /** Starts a worker ahead of time, so the next scan does not wait for one to load. */
+  readonly warmUp?: () => void;
   scan(
     file: Blob,
     options: { readonly force: boolean },
@@ -65,6 +69,8 @@ export interface PdfScanClient {
 
 export interface PdfScanClientOptions {
   readonly createWorker?: () => WorkerLike;
+  /** Keep one unused worker ready. It has never seen a file, so scans stay isolated. */
+  readonly keepSpareWorker?: boolean;
   readonly timeoutMs?: number;
 }
 
@@ -86,11 +92,40 @@ let requestCounter = 0;
 export function createPdfScanClient(options: PdfScanClientOptions = {}): PdfScanClient {
   const createWorker = options.createWorker ?? createDefaultWorker;
   const timeoutMs = options.timeoutMs ?? APP_CONFIG.scanTimeoutMs;
+  let spare: WorkerLike | null = null;
+
+  const warmUp = (): void => {
+    if (options.keepSpareWorker !== true || spare !== null) {
+      return;
+    }
+    try {
+      const worker = createWorker();
+      const discard = (): void => {
+        worker.terminate();
+        if (spare === worker) {
+          spare = null;
+        }
+      };
+      worker.onerror = (event) => {
+        event.preventDefault();
+        discard();
+      };
+      spare = worker;
+    } catch {
+      // The scan itself reports that workers are unavailable.
+    }
+  };
+  const takeWorker = (): WorkerLike => {
+    const worker = spare ?? createWorker();
+    spare = null;
+    return worker;
+  };
 
   return {
+    warmUp,
     scan(file, scanOptions, callbacks = {}) {
       return new Promise<ScanResult>((resolve, reject) => {
-        const { signal, onProgress } = callbacks;
+        const { signal, onProgress, onFileMap } = callbacks;
         if (signal?.aborted === true) {
           reject(new ScanClientError('cancelled'));
           return;
@@ -98,7 +133,7 @@ export function createPdfScanClient(options: PdfScanClientOptions = {}): PdfScan
 
         let worker: WorkerLike;
         try {
-          worker = createWorker();
+          worker = takeWorker();
         } catch {
           reject(new ScanClientError('worker-unavailable'));
           return;
@@ -119,6 +154,7 @@ export function createPdfScanClient(options: PdfScanClientOptions = {}): PdfScan
           worker.onerror = null;
           worker.onmessageerror = null;
           worker.terminate();
+          warmUp();
           if ('result' in outcome) {
             resolve(outcome.result);
           } else {
@@ -146,6 +182,9 @@ export function createPdfScanClient(options: PdfScanClientOptions = {}): PdfScan
           switch (message.type) {
             case 'progress':
               onProgress?.({ stage: message.stage, fraction: message.fraction });
+              return;
+            case 'file-map':
+              onFileMap?.(message.map);
               return;
             case 'result':
               settle({ result: message.result });

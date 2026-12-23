@@ -17,6 +17,7 @@ export const CONTENT_SECURITY_POLICY = [
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self'",
+  "font-src 'self'",
   "worker-src 'self'",
   "connect-src 'none'",
   "object-src 'none'",

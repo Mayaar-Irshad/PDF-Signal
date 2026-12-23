@@ -11,7 +11,7 @@ interface ForceScanPromptProps {
 /** Asks before scanning a file without a PDF signature (pdfid.py --force). */
 export function ForceScanPrompt({ fileName, issues, onConfirm, onCancel }: ForceScanPromptProps) {
   return (
-    <section className="card force-prompt" aria-labelledby="force-heading">
+    <section className="panel force-prompt" aria-labelledby="force-heading">
       <h2 id="force-heading" className="section-heading" tabIndex={-1}>
         This file may not be a PDF
       </h2>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AnalysisResult } from '../../features/pdf-analysis/hooks/usePdfAnalysis';
 import {
   buildJsonReport,
+  buildTextSummary,
   createReportFileName,
   DEFAULT_REPORT_OPTIONS,
   downloadJsonReport,
@@ -11,10 +12,12 @@ import {
   type DownloadOutcome,
   type ReportOptions,
 } from '../../features/pdf-analysis/reports/exportJsonReport';
+import { copyText } from '../clipboard';
 
 interface ReportActionsProps {
   readonly analysis: AnalysisResult;
   readonly onReset: () => void;
+  readonly resetLabel?: string;
   /** Saves the serialized report; replaceable in tests. */
   readonly download?: (json: string, fileName: string) => DownloadOutcome;
   readonly now?: () => Date;
@@ -26,6 +29,7 @@ type Status =
 export function ReportActions({
   analysis,
   onReset,
+  resetLabel = 'Scan another file',
   download = downloadJsonReport,
   now = () => new Date(),
 }: ReportActionsProps) {
@@ -39,6 +43,17 @@ export function ReportActions({
       setOptions((previous) => ({ ...previous, [key]: checked }));
       setStatus({ kind: 'idle' });
     };
+
+  const handleCopy = async () => {
+    const copied = await copyText(
+      buildTextSummary({ scan, assessment: analysis.assessment, fileName: analysis.file.name }),
+    );
+    setStatus(
+      copied
+        ? { kind: 'success', message: 'Summary copied.' }
+        : { kind: 'error', message: 'The summary could not be copied in this browser.' },
+    );
+  };
 
   const handleDownload = () => {
     try {
@@ -69,7 +84,11 @@ export function ReportActions({
   };
 
   return (
-    <section id="section-report" className="card report-actions" aria-labelledby="report-heading">
+    <section
+      id="section-report"
+      className="section report-actions"
+      aria-labelledby="report-heading"
+    >
       <h2 id="report-heading" className="section-heading">
         Report
       </h2>
@@ -100,8 +119,17 @@ export function ReportActions({
         <button type="button" className="button button--primary" onClick={handleDownload}>
           Download JSON report
         </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            void handleCopy();
+          }}
+        >
+          Copy summary
+        </button>
         <button type="button" className="button" onClick={onReset}>
-          Scan another file
+          {resetLabel}
         </button>
       </div>
       <p

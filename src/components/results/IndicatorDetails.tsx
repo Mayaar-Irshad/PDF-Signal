@@ -50,11 +50,11 @@ export function IndicatorDetails({ keywords, interpretations, highRisk }: Indica
   return (
     <section
       id="section-indicators"
-      className="card indicator-details"
+      className="section indicator-details"
       aria-labelledby="indicators-heading"
     >
       <h2 id="indicators-heading" className="section-heading">
-        Indicator explanations
+        What the keywords mean
       </h2>
       {found.length === 0 ? (
         <p className="section-intro">

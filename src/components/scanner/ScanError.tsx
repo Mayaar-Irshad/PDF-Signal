@@ -19,7 +19,7 @@ const GUIDANCE: Partial<Record<ScanFailure['code'], string>> = {
 export function ScanError({ fileName, error, onRetry, onReset }: ScanErrorProps) {
   const cancelled = error.code === 'cancelled';
   return (
-    <section className="card scan-error" aria-labelledby="scan-error-heading">
+    <section className="panel scan-error" aria-labelledby="scan-error-heading">
       <h2 id="scan-error-heading" className="section-heading" tabIndex={-1}>
         {cancelled ? 'Scan cancelled' : 'The scan did not finish'}
       </h2>

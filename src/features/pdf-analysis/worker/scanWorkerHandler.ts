@@ -63,12 +63,8 @@ export async function handleScanRequest(
   }
 
   post({ type: 'progress', requestId, stage: 'hashing', fraction: 0 });
-  let sha256: string | null;
-  try {
-    sha256 = await computeSha256Hex(bytes);
-  } catch {
-    sha256 = null;
-  }
+  // The browser hashes on another thread while this one scans.
+  const sha256 = computeSha256Hex(bytes).catch(() => null);
 
   post({ type: 'progress', requestId, stage: 'scanning', fraction: 0 });
   try {
@@ -77,6 +73,9 @@ export async function handleScanRequest(
       sha256,
       onProgress: (fraction) => {
         post({ type: 'progress', requestId, stage: 'scanning', fraction });
+      },
+      onFileMap: (map) => {
+        post({ type: 'file-map', requestId, map });
       },
       onDeepProgress: (fraction) => {
         post({ type: 'progress', requestId, stage: 'deep-scan', fraction });

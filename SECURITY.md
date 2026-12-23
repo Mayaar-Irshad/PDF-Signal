@@ -60,8 +60,8 @@ apply. The build output is static files only.
 The production build includes this policy as a `<meta http-equiv>` element:
 
 ```
-default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self';
-connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self';
+worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';
 require-trusted-types-for 'script'; trusted-types default
 ```
 
@@ -97,8 +97,11 @@ require-trusted-types-for 'script'; trusted-types default
 - Scanning runs in a dedicated module worker, off the interface thread. **A worker is execution
   separation, not an operating-system sandbox**: it runs in the same browser process sandbox as
   the page and shares the browser's security boundary.
-- A new worker is created for each scan and terminated when the scan ends, fails, times out or
-  is cancelled. Termination frees the file bytes and stops a running scan immediately.
+- Every scan has a worker of its own, which is terminated when the scan ends, fails, times out or
+  is cancelled. Termination frees the file bytes and stops a running scan immediately. One unused
+  worker is kept ready so that a scan starts without delay; it has never received a file, and no
+  worker ever receives a second one (tested).
+- Several files are scanned at most four at a time, each in its own worker.
 - Messages in both directions are validated at runtime (`worker/protocol.ts`). Unknown message
   types, mismatched request ids, out-of-range values or malformed results end the scan with a
   protocol error; malformed data never reaches the interface.
@@ -159,7 +162,8 @@ bounded throughout (`engine/deepScan.ts`, `pdfObjects.ts`, `streamFilters.ts`,
 ### Supply chain
 
 - Runtime dependencies: `react` and `react-dom` (and their dependency `scheduler`). No analytics,
-  telemetry, remote fonts, CDNs or third-party scripts.
+  telemetry, remote fonts, CDNs or third-party scripts. The Archivo typeface comes from a
+  development dependency and is served with the app.
 - `package-lock.json` pins every package with an integrity hash; CI installs with `npm ci`.
 - GitHub Actions are pinned to full commit SHAs, workflows request read-only permissions
   (Pages deployment adds `pages: write` and `id-token: write` to the deploy job only), and

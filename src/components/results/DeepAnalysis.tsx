@@ -27,7 +27,7 @@ export function DeepAnalysis({ deep, highRisk }: DeepAnalysisProps) {
   const highRiskActions = deep.actions.filter((action) => action.risk === 'high').length;
 
   return (
-    <section id="section-actions" className="card deep-analysis" aria-labelledby="deep-heading">
+    <section id="section-actions" className="section deep-analysis" aria-labelledby="deep-heading">
       <h2 id="deep-heading" className="section-heading">
         Actions and scripts
       </h2>
