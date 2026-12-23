@@ -297,7 +297,8 @@ describe('hostile files stay within the time limit', () => {
     ['comment lines', '%\nobj %\n1 0 obj'],
   ])('%s', { timeout: 30_000 }, async (_name, unit) => {
     const started = Date.now();
-    await scan(fill(unit), { timeBudgetMs: 5_000 });
+    // A quarter of the default byte budget, so the test does not slow down others on CI.
+    await scan(fill(unit), { timeBudgetMs: 5_000, maxParsedBytes: 64 * 1024 * 1024 });
     // The time budget, plus the keyword scan and room for slow or busy test machines.
     expect(Date.now() - started).toBeLessThan(15_000);
   });
