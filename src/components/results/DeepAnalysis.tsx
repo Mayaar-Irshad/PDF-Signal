@@ -104,7 +104,7 @@ export function DeepAnalysis({ deep, highRisk }: DeepAnalysisProps) {
               <tbody>
                 {deep.actions.map((action) => (
                   <tr
-                    key={`${action.trigger}-${action.action}`}
+                    key={`${action.trigger}-${action.when}-${action.action}`}
                     className={
                       action.risk === 'high'
                         ? highRisk

@@ -194,6 +194,7 @@ function isDeepScanResult(value: unknown): boolean {
       value.decompressionBombs,
     ].every(isCount) &&
     typeof value.encrypted === 'boolean' &&
+    typeof value.limitReached === 'boolean' &&
     Array.isArray(value.hiddenKeywords) &&
     value.hiddenKeywords.every(
       (entry) =>

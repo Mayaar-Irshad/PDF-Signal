@@ -5,23 +5,28 @@ import type {
   HiddenKeywordCount,
   ScriptPatternHit,
 } from '../types/analysis';
-import { latin1ToBytes, indexOfBytes } from './byteUtils';
 import { findScriptPatterns, scriptBytesToText } from './javascriptPatterns';
 import {
   DEFAULT_PARSE_LIMITS,
   dictGet,
+  endstreamAfter,
   indexFileObjects,
+  integerOf,
   nameOf,
   parseObjectStream,
-  parseValue,
-  PdfLexer,
   type PdfObject,
   type PdfValue,
   type TokenBudget,
+  type TrailerDictionary,
 } from './pdfObjects';
 import { COLORS_COUNTER_NAME, PDFID_KEYWORDS } from './pdfidKeywords';
 import { scanKeywords } from './scanKeywords';
-import { decodeStream, filtersOf, isDecompressionAvailable } from './streamFilters';
+import {
+  decodeStream,
+  filtersOf,
+  isDecompressionAvailable,
+  type PredictorParams,
+} from './streamFilters';
 
 /**
  * Deep analysis: goes beyond PDFiD's byte-level keyword count to answer the questions a
@@ -34,7 +39,8 @@ import { decodeStream, filtersOf, isDecompressionAvailable } from './streamFilte
  *     than once (incremental updates, or a decoy placed after the real object); when they
  *     disagree, the most dangerous interpretation wins.
  *   - Encryption is decided from the trailer or cross-reference stream, never from a token that
- *     could appear anywhere in the file.
+ *     could appear anywhere in the file. Even then, compressed streams are tried: a stream that
+ *     decompresses cleanly is not encrypted, so a fake /Encrypt entry hides nothing.
  *   - Everything is bounded by one deadline and shared budgets (objects, tokens, decoded bytes,
  *     streams, scripts, action sources). Whatever is not inspected is reported, and the
  *     assessment treats incomplete coverage as a reason for caution.
@@ -53,6 +59,8 @@ export interface DeepScanLimits {
   readonly maxActionSources: number;
   readonly maxActionDepth: number;
   readonly maxTokens: number;
+  /** Bytes the parser may read in total, counting repeated reads of the same bytes. */
+  readonly maxParsedBytes: number;
   readonly timeBudgetMs: number;
 }
 
@@ -61,12 +69,13 @@ export const DEFAULT_DEEP_SCAN_LIMITS: DeepScanLimits = {
   maxDecodedStreams: 2_000,
   maxDecodedBytesPerStream: 16 * 1024 * 1024,
   maxDecodedBytesTotal: 96 * 1024 * 1024,
-  maxScripts: 200,
-  maxScriptBytes: 2 * 1024 * 1024,
+  maxScripts: 5_000,
+  maxScriptBytes: 16 * 1024 * 1024,
   maxVisitedValues: 2_000_000,
   maxActionSources: 20_000,
   maxActionDepth: 16,
   maxTokens: 20_000_000,
+  maxParsedBytes: 256 * 1024 * 1024,
   timeBudgetMs: 15_000,
 };
 
@@ -276,17 +285,28 @@ const ANNOTATION_EVENTS: Readonly<Record<string, Omit<TriggerInfo, 'trigger'>>> 
   C: { when: 'When a form field value is recalculated', automatic: false },
 };
 
-/** Maps an /AA key to a fixed description; unknown keys never reach the result verbatim. */
+/** Own-property lookup: names from the file must not reach inherited ones like "toString". */
+function lookUp<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+/**
+ * Maps an /AA key to a fixed description; unknown keys never reach the result verbatim. An event
+ * that does not belong to the declared container type is still recognized, because /Type can be
+ * missing or wrong and readers do not depend on it.
+ */
 function describeEvent(key: string, containerType: string | null): TriggerInfo {
-  const table =
+  const tables =
     containerType === 'Catalog'
-      ? DOCUMENT_EVENTS
+      ? [DOCUMENT_EVENTS, PAGE_EVENTS, ANNOTATION_EVENTS]
       : containerType === 'Page'
-        ? PAGE_EVENTS
-        : ANNOTATION_EVENTS;
-  const known = table[key] ?? (containerType === null ? DOCUMENT_EVENTS[key] : undefined);
-  if (known !== undefined) {
-    return { trigger: `/AA /${key}`, ...known };
+        ? [PAGE_EVENTS, DOCUMENT_EVENTS, ANNOTATION_EVENTS]
+        : [ANNOTATION_EVENTS, PAGE_EVENTS, DOCUMENT_EVENTS];
+  for (const table of tables) {
+    const known = lookUp(table, key);
+    if (known !== undefined) {
+      return { trigger: `/AA /${key}`, ...known };
+    }
   }
   return { trigger: '/AA (other event)', when: 'On another event', automatic: false };
 }
@@ -310,9 +330,13 @@ const STRUCTURAL_KEYWORDS = new Set(
   ),
 );
 
-const TRAILER = latin1ToBytes('trailer');
-const MAX_TRAILERS = 1_000;
 const MAX_ACTIONS_PER_SOURCE = 64;
+/** Longest chain of references to references that is followed. */
+const MAX_REFERENCE_CHAIN = 8;
+/** Conflicting /First values tried for one object stream. */
+const MAX_STREAM_LAYOUTS = 4;
+
+const TOO_LARGE_NOTE = 'The document structure is too large to analyse completely.';
 
 type MutableAction = { -readonly [K in keyof ActionSummary]: ActionSummary[K] };
 type MutablePattern = { -readonly [K in keyof ScriptPatternHit]: ScriptPatternHit[K] };
@@ -329,6 +353,9 @@ class DeepScanner {
   /** All definitions, in file order followed by object-stream contents. */
   private readonly objects: PdfObject[] = [];
   private readonly definitions = new Map<number, PdfObject[]>();
+  /** Dictionaries outside indirect objects, including trailers. */
+  private readonly looseValues: PdfValue[] = [];
+  private trailers: readonly TrailerDictionary[] = [];
   private readonly notes = new Set<string>();
   private readonly hiddenCounts = new Array<number>(PDFID_KEYWORDS.length + 1).fill(0);
   private readonly hiddenHexCounts = new Array<number>(PDFID_KEYWORDS.length + 1).fill(0);
@@ -338,10 +365,11 @@ class DeepScanner {
   private readonly actions = new Map<string, MutableAction>();
   private readonly patternHits = new Map<string, MutablePattern>();
   private readonly classified = new Map<number, readonly ClassifiedAction[]>();
-  private readonly seenAdditionalActions = new Set<number>();
+  private readonly seenAdditionalActions = new Set<string>();
   private readonly analyzedScriptObjects = new Set<number>();
 
   private encrypted = false;
+  private limitReached = false;
   private objectStreams = 0;
   private objectStreamsIncomplete = 0;
   private decompressionBombs = 0;
@@ -372,7 +400,7 @@ class DeepScanner {
     this.limits = { ...DEFAULT_DEEP_SCAN_LIMITS, ...options.limits };
     this.now = options.now ?? (() => Date.now());
     this.startedAt = this.now();
-    this.tokens = { remaining: this.limits.maxTokens };
+    this.tokens = { remaining: this.limits.maxTokens, bytes: this.limits.maxParsedBytes };
   }
 
   async run(): Promise<DeepScanResult> {
@@ -380,25 +408,39 @@ class DeepScanner {
       maxObjects: this.limits.maxObjects,
       budget: this.tokens,
       shouldStop: () => this.timeUp(),
+      limits: {
+        ...DEFAULT_PARSE_LIMITS,
+        onLoss: () => {
+          this.stopAtLimit('Some objects are nested too deeply to analyse completely.');
+        },
+      },
     });
-    index.definitions.forEach((object) => {
-      this.addDefinition(object);
-    });
-    if (index.truncated) {
-      this.notes.add(
+    let complete = !index.truncated;
+    for (const object of [...index.definitions, ...index.embedded]) {
+      complete = this.addDefinition(object) && complete;
+    }
+    this.trailers = index.trailers;
+    for (const value of index.loose) {
+      this.looseValues.push(value);
+    }
+    for (const trailer of index.trailers) {
+      this.looseValues.push(trailer.value);
+    }
+    if (!complete) {
+      this.stopAtLimit(
         `Only the first ${this.limits.maxObjects.toLocaleString('en')} objects were analysed.`,
       );
     }
     if (index.stopped) {
-      this.notes.add('The document structure is too large to analyse completely.');
+      this.stopAtLimit(TOO_LARGE_NOTE);
     }
     if (index.oversized > 0) {
-      this.notes.add('Some objects were too large to parse completely.');
+      this.stopAtLimit('Some objects were too large to parse completely.');
     }
     this.encrypted = this.options.encrypted ?? this.detectEncryption();
     if (this.encrypted) {
       this.notes.add(
-        'The document is encrypted, so compressed objects and script contents could not be inspected.',
+        'The document is marked as encrypted, so encrypted objects and script contents could not be inspected.',
       );
     }
     if (!isDecompressionAvailable()) {
@@ -419,10 +461,16 @@ class DeepScanner {
 
     if (this.decodeFailures > 0) {
       this.notes.add(
-        'Some compressed streams could not be decoded (corrupt, encrypted or using unsupported filters).',
+        'Some compressed streams could not be decoded completely (corrupt, encrypted or using unsupported filters).',
       );
     }
     return this.result();
+  }
+
+  /** Records that part of the document was left out because a limit was reached. */
+  private stopAtLimit(note: string): void {
+    this.limitReached = true;
+    this.notes.add(note);
   }
 
   private addDefinition(object: PdfObject): boolean {
@@ -441,7 +489,7 @@ class DeepScanner {
 
   private timeUp(): boolean {
     if (this.now() - this.startedAt > this.limits.timeBudgetMs) {
-      this.notes.add('The deep analysis time limit was reached; results are incomplete.');
+      this.stopAtLimit('The deep analysis time limit was reached; results are incomplete.');
       return true;
     }
     return false;
@@ -457,28 +505,80 @@ class DeepScanner {
         return true;
       }
     }
-    let from = 0;
-    for (let count = 0; count < MAX_TRAILERS; count++) {
-      const found = indexOfBytes(this.bytes, TRAILER, from);
-      if (found < 0) {
-        return false;
-      }
-      from = found + TRAILER.length;
-      const lexer = new PdfLexer(this.bytes, from, Math.min(this.bytes.length, from + 64 * 1024), {
-        ...DEFAULT_PARSE_LIMITS,
-        maxTokens: 10_000,
-      });
-      if (dictGet(parseValue(lexer) ?? undefined, 'Encrypt') !== undefined) {
-        return true;
+    // A trailer inside stream data or an object is not one that readers normally use.
+    return this.trailers.some(
+      (trailer) => trailer.betweenObjects && dictGet(trailer.value, 'Encrypt') !== undefined,
+    );
+  }
+
+  /** Stream data, using an indirect /Length when it reaches further than the first `endstream`. */
+  private streamData(object: PdfObject, stream: NonNullable<PdfObject['stream']>): Uint8Array {
+    let end = stream.dataEnd;
+    const length = dictGet(object.value, 'Length');
+    if (length?.type === 'ref') {
+      for (const candidate of this.resolveAll(length)) {
+        const declared = integerOf(candidate);
+        if (
+          declared !== null &&
+          stream.dataStart + declared > end &&
+          stream.dataStart + declared <= stream.buffer.length &&
+          endstreamAfter(stream.buffer, stream.dataStart + declared) >= 0
+        ) {
+          end = stream.dataStart + declared;
+        }
       }
     }
-    return false;
+    return stream.buffer.subarray(stream.dataStart, end);
+  }
+
+  /** Filters and predictors of a stream, following references. */
+  private filterPlan(object: PdfObject): {
+    filters: string[];
+    predictors: (PredictorParams | null)[];
+    /** An entry has several definitions, so readers may decode the stream differently. */
+    ambiguous: boolean;
+  } {
+    let ambiguous = false;
+    const resolve = (value: PdfValue | undefined): PdfValue | undefined => {
+      const candidates = this.resolveAll(value);
+      ambiguous ||= candidates.length > 1;
+      return candidates.at(-1);
+    };
+    const listOf = (value: PdfValue | undefined): (PdfValue | undefined)[] => {
+      const resolved = resolve(value);
+      return resolved?.type === 'array' ? resolved.items.map(resolve) : [resolved];
+    };
+    const filterValues = listOf(dictGet(object.value, 'Filter'));
+    const params = listOf(dictGet(object.value, 'DecodeParms') ?? dictGet(object.value, 'DP'));
+    const filters: string[] = [];
+    const predictors: (PredictorParams | null)[] = [];
+    filterValues.forEach((value, index) => {
+      const entry = params[index];
+      const numberFor = (key: string, fallback: number) => {
+        const resolved = resolve(dictGet(entry, key));
+        return resolved === undefined ? fallback : (integerOf(resolved) ?? Number.NaN);
+      };
+      for (const filter of filtersOf(value)) {
+        filters.push(filter);
+        predictors.push(
+          entry?.type === 'dict'
+            ? {
+                predictor: numberFor('Predictor', 1),
+                colors: numberFor('Colors', 1),
+                bitsPerComponent: numberFor('BitsPerComponent', 8),
+                columns: numberFor('Columns', 1),
+              }
+            : null,
+        );
+      }
+    });
+    return { filters, predictors, ambiguous };
   }
 
   /** Decodes a stream within the remaining budgets; null when skipped or undecodable. */
   private async decode(
     object: PdfObject,
-  ): Promise<{ bytes: Uint8Array; truncated: boolean } | null> {
+  ): Promise<{ bytes: Uint8Array; complete: boolean } | null> {
     const stream = object.stream;
     if (stream === null) {
       return null;
@@ -490,81 +590,115 @@ class DeepScanner {
       this.streamsDecoded >= this.limits.maxDecodedStreams ||
       this.decodedBytes >= this.limits.maxDecodedBytesTotal
     ) {
-      this.notes.add('The decompression limit was reached; some streams were not inspected.');
+      this.stopAtLimit('The decompression limit was reached; some streams were not inspected.');
       return null;
     }
-    const data = stream.buffer.subarray(stream.dataStart, stream.dataEnd);
+    const plan = this.filterPlan(object);
     const budget = Math.min(
       this.limits.maxDecodedBytesPerStream,
       this.limits.maxDecodedBytesTotal - this.decodedBytes,
     );
-    const result = await decodeStream(data, filtersOf(dictGet(object.value, 'Filter')), budget);
+    const result = await decodeStream(
+      this.streamData(object, stream),
+      plan.filters,
+      budget,
+      plan.predictors,
+    );
+    if (this.encrypted && (plan.filters.length === 0 || result.status !== 'ok')) {
+      // Really encrypted (already noted). Only clean decompression proves that it is not.
+      return null;
+    }
     this.streamsDecoded++;
     this.decodedBytes += result.bytes.length;
     if (result.status === 'failed' || result.status === 'unsupported') {
       this.decodeFailures++;
       return null;
     }
-    const truncated = result.status === 'truncated';
-    if (truncated) {
+    if (result.status === 'truncated') {
       this.decompressionBombs++;
       this.notes.add(
         'A stream decompressed to more data than the per-stream limit allows (a possible decompression bomb); it was truncated.',
       );
+    } else if (result.status === 'partial' || plan.ambiguous) {
+      this.decodeFailures++;
     }
-    return { bytes: result.bytes, truncated };
+    return { bytes: result.bytes, complete: result.status === 'ok' && !plan.ambiguous };
+  }
+
+  /** Readers find object streams by reference and do not need /Type, so the keys count too. */
+  private isObjectStream(object: PdfObject): boolean {
+    return (
+      object.stream !== null &&
+      (this.resolveAll(dictGet(object.value, 'Type')).some((type) => nameOf(type) === 'ObjStm') ||
+        (dictGet(object.value, 'N') !== undefined && dictGet(object.value, 'First') !== undefined))
+    );
+  }
+
+  private integersOf(value: PdfValue | undefined): number[] {
+    const integers = this.resolveAll(value).flatMap((candidate) => integerOf(candidate) ?? []);
+    return [...new Set(integers)];
   }
 
   private async expandObjectStreams(): Promise<void> {
-    const containers = this.objects.filter(
-      (object) => object.stream !== null && this.typeOf(object.value) === 'ObjStm',
-    );
+    const containers = this.objects.filter((object) => this.isObjectStream(object));
     this.objectStreams = containers.length;
-    if (this.encrypted) {
-      this.objectStreamsIncomplete = containers.length;
-      return;
-    }
     for (const container of containers) {
       const decoded = await this.decode(container);
-      if (decoded === null) {
+      if (decoded === null || !this.readObjectStream(container, decoded.bytes)) {
         this.objectStreamsIncomplete++;
-        continue;
-      }
-      if (decoded.truncated) {
+      } else if (!decoded.complete) {
         this.objectStreamsIncomplete++;
-      }
-      const counts = scanKeywords(decoded.bytes, {
-        startOffset: 0,
-        collectNames: false,
-        maxDistinctNames: 0,
-        maxDates: 0,
-      });
-      counts.counts.forEach((count, index) => {
-        this.hiddenCounts[index] = (this.hiddenCounts[index] ?? 0) + count;
-        this.hiddenHexCounts[index] =
-          (this.hiddenHexCounts[index] ?? 0) + (counts.hexcodeCounts[index] ?? 0);
-      });
-      this.hiddenCounts[PDFID_KEYWORDS.length] =
-        (this.hiddenCounts[PDFID_KEYWORDS.length] ?? 0) + counts.colorsOverThreshold;
-
-      const room = Math.max(0, this.limits.maxObjects - this.objects.length);
-      for (const object of parseObjectStream(
-        decoded.bytes,
-        container.value,
-        room,
-        DEFAULT_PARSE_LIMITS,
-        this.tokens,
-      )) {
-        this.addDefinition(object);
-      }
-      if (this.tokens.remaining <= 0) {
-        this.notes.add('The document structure is too large to analyse completely.');
       }
     }
   }
 
-  /** All values an indirect reference can resolve to (one per definition). */
-  private resolveAll(value: PdfValue | undefined): PdfValue[] {
+  /** Adds the objects of a decoded object stream. Returns false when some could not be read. */
+  private readObjectStream(container: PdfObject, bytes: Uint8Array): boolean {
+    const counts = scanKeywords(bytes, {
+      startOffset: 0,
+      collectNames: false,
+      maxDistinctNames: 0,
+      maxDates: 0,
+    });
+    counts.counts.forEach((count, index) => {
+      this.hiddenCounts[index] = (this.hiddenCounts[index] ?? 0) + count;
+      this.hiddenHexCounts[index] =
+        (this.hiddenHexCounts[index] ?? 0) + (counts.hexcodeCounts[index] ?? 0);
+    });
+    this.hiddenCounts[PDFID_KEYWORDS.length] =
+      (this.hiddenCounts[PDFID_KEYWORDS.length] ?? 0) + counts.colorsOverThreshold;
+
+    const declaredCounts = this.integersOf(dictGet(container.value, 'N'));
+    const layouts = this.integersOf(dictGet(container.value, 'First'));
+    let complete =
+      declaredCounts.length > 0 && layouts.length > 0 && layouts.length <= MAX_STREAM_LAYOUTS;
+    const limits = {
+      ...DEFAULT_PARSE_LIMITS,
+      onLoss: () => {
+        complete = false;
+      },
+    };
+    for (const first of layouts.slice(0, MAX_STREAM_LAYOUTS)) {
+      const layout: PdfValue = {
+        type: 'dict',
+        entries: new Map<string, PdfValue>([
+          ['N', { type: 'number', value: Math.max(0, ...declaredCounts) }],
+          ['First', { type: 'number', value: first }],
+        ]),
+      };
+      const room = Math.max(0, this.limits.maxObjects - this.objects.length);
+      for (const object of parseObjectStream(bytes, layout, room, limits, this.tokens)) {
+        this.addDefinition(object);
+      }
+    }
+    if (this.tokens.remaining <= 0 || (this.tokens.bytes ?? 1) <= 0) {
+      this.stopAtLimit(TOO_LARGE_NOTE);
+    }
+    return complete;
+  }
+
+  /** All values a reference can resolve to: one per definition, following chains. */
+  private resolveAll(value: PdfValue | undefined, chain = 0): PdfValue[] {
     if (value === undefined) {
       return [];
     }
@@ -572,11 +706,13 @@ class DeepScanner {
       return [value];
     }
     const found = this.definitions.get(value.number);
-    if (found === undefined) {
+    if (found === undefined || chain >= MAX_REFERENCE_CHAIN) {
       this.unresolved++;
       return [];
     }
-    return found.map((object) => object.value);
+    return found.flatMap((object) =>
+      object.value.type === 'ref' ? this.resolveAll(object.value, chain + 1) : [object.value],
+    );
   }
 
   private nameOfResolved(value: PdfValue | undefined): string | null {
@@ -589,13 +725,13 @@ class DeepScanner {
     return null;
   }
 
-  /** /Type, or a structural guess for catalogs and pages that omit it. */
+  /** /Type, or a structural guess for catalogs and pages where it is missing or wrong. */
   private typeOf(value: PdfValue): string | null {
     if (value.type !== 'dict') {
       return null;
     }
     const declared = this.nameOfResolved(value.entries.get('Type'));
-    if (declared !== null) {
+    if (declared === 'Catalog' || declared === 'Page') {
       return declared;
     }
     const has = (key: string) => value.entries.has(key);
@@ -609,32 +745,38 @@ class DeepScanner {
     ) {
       return 'Page';
     }
-    return null;
+    return declared;
   }
 
   /** Walks every definition's value tree, recording action triggers, scripts, forms and files. */
   private collectSources(): void {
-    for (const object of this.objects) {
-      const hidden = object.source === 'object-stream';
-      const stack: PdfValue[] = [object.value];
+    const roots = [
+      ...this.objects.map(({ value, source }) => ({ value, hidden: source === 'object-stream' })),
+      ...this.looseValues.map((value) => ({ value, hidden: false })),
+    ];
+    for (const { value: root, hidden } of roots) {
+      const stack: PdfValue[] = [root];
       while (stack.length > 0) {
         this.visitedValues++;
         if (
           this.visitedValues > this.limits.maxVisitedValues ||
           (this.visitedValues % 4096 === 0 && this.timeUp())
         ) {
-          this.notes.add('The document structure is too large to analyse completely.');
+          this.stopAtLimit(TOO_LARGE_NOTE);
           return;
         }
+        // Children are pushed one by one: spreading a huge array would overflow the call stack.
         const value = stack.pop();
         if (value?.type === 'array') {
-          stack.push(...value.items);
+          for (const item of value.items) {
+            stack.push(item);
+          }
         } else if (value?.type === 'dict') {
           this.inspectDictionary(value, hidden);
-          for (const key of value.entries.keys()) {
+          for (const [key, item] of value.entries) {
             this.countStructuralName(key);
+            stack.push(item);
           }
-          stack.push(...value.entries.values());
         } else if (value?.type === 'name') {
           this.countStructuralName(value.value);
         }
@@ -650,7 +792,7 @@ class DeepScanner {
 
   private addActionSource(source: ActionSource): void {
     if (this.actionSources.length >= this.limits.maxActionSources) {
-      this.notes.add('There are too many actions to analyse them all.');
+      this.stopAtLimit('There are too many actions to analyse them all.');
       return;
     }
     this.actionSources.push(source);
@@ -667,13 +809,16 @@ class DeepScanner {
       });
     }
     const additional = dict.entries.get('AA');
-    // A shared /AA dictionary (referenced by many annotations) is analysed once.
+    // A shared /AA dictionary (referenced by many annotations) is analysed once per kind of
+    // container, because the same key means different events on a page and on an annotation.
+    const sharedKey =
+      additional?.type === 'ref' ? `${additional.number} ${containerType ?? ''}` : null;
     if (
       additional !== undefined &&
-      !(additional.type === 'ref' && this.seenAdditionalActions.has(additional.number))
+      (sharedKey === null || !this.seenAdditionalActions.has(sharedKey))
     ) {
-      if (additional.type === 'ref') {
-        this.seenAdditionalActions.add(additional.number);
+      if (sharedKey !== null) {
+        this.seenAdditionalActions.add(sharedKey);
       }
       for (const events of this.resolveAll(additional)) {
         if (events.type !== 'dict') {
@@ -717,8 +862,12 @@ class DeepScanner {
       }
     }
     const script = dict.entries.get('JS');
-    if (script !== undefined && this.scriptSources.length < this.limits.maxScripts * 4) {
-      this.scriptSources.push({ value: script, hidden });
+    if (script !== undefined) {
+      if (this.scriptSources.length < this.limits.maxScripts * 4) {
+        this.scriptSources.push({ value: script, hidden });
+      } else {
+        this.noteSkippedScripts();
+      }
     }
     const xfa = dict.entries.get('XFA');
     if (xfa !== undefined) {
@@ -727,6 +876,10 @@ class DeepScanner {
     if (dict.entries.has('EF')) {
       this.inspectAttachment(dict);
     }
+  }
+
+  private noteSkippedScripts(): void {
+    this.stopAtLimit('There are too many scripts to analyse them all.');
   }
 
   /** A file specification with /EF is an embedded file (attachment). */
@@ -755,11 +908,15 @@ class DeepScanner {
     const values: PdfValue[] = [];
     const visited = new Set<number>();
     const queue: { node: PdfValue; depth: number }[] = [{ node: root, depth: 0 }];
-    // A moving head index keeps this linear; Array.shift() would make it quadratic.
-    for (let head = 0; head < queue.length && values.length < this.limits.maxScripts; head++) {
-      const next = queue[head];
-      if (next === undefined || next.depth > this.limits.maxActionDepth) {
-        continue;
+    // The loop also visits entries appended while it runs.
+    for (const next of queue) {
+      if (
+        next.depth > this.limits.maxActionDepth ||
+        values.length >= this.limits.maxScripts ||
+        queue.length > this.limits.maxVisitedValues
+      ) {
+        this.noteSkippedScripts();
+        break;
       }
       if (next.node.type === 'ref') {
         if (visited.has(next.node.number)) {
@@ -777,8 +934,10 @@ class DeepScanner {
           });
         }
         const kids = dictGet(node, 'Kids');
-        if (kids?.type === 'array' && queue.length < this.limits.maxVisitedValues) {
-          queue.push(...kids.items.map((kid) => ({ node: kid, depth: next.depth + 1 })));
+        if (kids?.type === 'array') {
+          for (const kid of kids.items) {
+            queue.push({ node: kid, depth: next.depth + 1 });
+          }
         }
       }
     }
@@ -788,6 +947,7 @@ class DeepScanner {
   /** Classifies an action value. Results for indirect objects are memoised per object number. */
   private classify(value: PdfValue, depth: number, path: Set<number>): readonly ClassifiedAction[] {
     if (depth > this.limits.maxActionDepth) {
+      this.noteSkippedActions();
       return [];
     }
     if (value.type !== 'ref') {
@@ -806,12 +966,28 @@ class DeepScanner {
       return [{ action: 'Unresolved', risk: 'medium', target: null }];
     }
     path.add(value.number);
-    const results = definitions
-      .flatMap((definition) => this.classifyResolved(definition.value, depth, path))
-      .slice(0, MAX_ACTIONS_PER_SOURCE);
+    const all = definitions.flatMap((definition) =>
+      definition.value.type === 'ref'
+        ? this.classify(definition.value, depth + 1, path)
+        : this.classifyResolved(definition.value, depth, path),
+    );
+    // Keep the most dangerous actions when there are too many.
+    const results =
+      all.length <= MAX_ACTIONS_PER_SOURCE
+        ? all
+        : [...all]
+            .sort((left, right) => RISK_RANK[right.risk] - RISK_RANK[left.risk])
+            .slice(0, MAX_ACTIONS_PER_SOURCE);
+    if (all.length > results.length) {
+      this.noteSkippedActions();
+    }
     path.delete(value.number);
     this.classified.set(value.number, results);
     return results;
+  }
+
+  private noteSkippedActions(): void {
+    this.stopAtLimit('Some chains of actions are too long to analyse completely.');
   }
 
   private classifyResolved(
@@ -825,14 +1001,18 @@ class DeepScanner {
     if (value.type !== 'dict') {
       return [{ action: 'Other', risk: 'medium', target: null }];
     }
-    const subtype = this.nameOfResolved(value.entries.get('S'));
-    let action: string;
-    if (subtype === null) {
-      action = value.entries.has('S') ? 'Other' : value.entries.has('D') ? 'Destination' : 'Other';
-    } else {
-      action = subtype in ACTION_RISK ? subtype : 'Other';
-    }
-    let risk: ActionRisk = ACTION_RISK[action] ?? 'medium';
+    // /S may have several definitions; the most dangerous one counts.
+    const [subtype] = this.resolveAll(value.entries.get('S'))
+      .flatMap((candidate) => nameOf(candidate) ?? [])
+      .map((name) => (Object.hasOwn(ACTION_RISK, name) ? name : 'Other'))
+      .sort(
+        (left, right) =>
+          RISK_RANK[lookUp(ACTION_RISK, right) ?? 'medium'] -
+          RISK_RANK[lookUp(ACTION_RISK, left) ?? 'medium'],
+      );
+    const action =
+      subtype ?? (!value.entries.has('S') && value.entries.has('D') ? 'Destination' : 'Other');
+    let risk: ActionRisk = lookUp(ACTION_RISK, action) ?? 'medium';
     if (action === 'Rendition' && value.entries.has('JS')) {
       risk = 'high';
     }
@@ -843,6 +1023,7 @@ class DeepScanner {
       const chained = next.type === 'array' ? next.items : [next];
       for (const item of chained) {
         if (results.length >= MAX_ACTIONS_PER_SOURCE) {
+          this.noteSkippedActions();
           break;
         }
         results.push(...this.classify(item, depth + 1, path));
@@ -863,9 +1044,10 @@ class DeepScanner {
           strings.push(scriptBytesToText(resolved.value.subarray(0, 1024)));
         } else if (resolved.type === 'dict') {
           for (const key of ['UF', 'F', 'DOS', 'Unix', 'Mac']) {
-            const entry = resolved.entries.get(key);
-            if (entry?.type === 'string') {
-              strings.push(scriptBytesToText(entry.value.subarray(0, 1024)));
+            for (const entry of this.resolveAll(resolved.entries.get(key))) {
+              if (entry.type === 'string') {
+                strings.push(scriptBytesToText(entry.value.subarray(0, 1024)));
+              }
             }
           }
         }
@@ -923,7 +1105,8 @@ class DeepScanner {
           this.scriptUriTargets++;
           risk = 'high';
         }
-        const key = `${source.trigger.trigger}\u0000${classified.action}`;
+        // The same key can mean different events: /C is "page closed" or "field recalculated".
+        const key = `${source.trigger.trigger}\u0000${source.trigger.when}\u0000${classified.action}`;
         const existing = this.actions.get(key);
         if (existing === undefined) {
           this.actions.set(key, {
@@ -967,6 +1150,8 @@ class DeepScanner {
     for (const definition of definitions) {
       if (definition.value.type === 'string') {
         results.push(definition.value.value);
+      } else if (definition.value.type === 'ref') {
+        results.push(...(await this.scriptBytes(definition.value)));
       } else if (definition.stream !== null) {
         const decoded = await this.decode(definition);
         if (decoded !== null) {
@@ -994,14 +1179,22 @@ class DeepScanner {
     }
   }
 
+  private limitScript(bytes: Uint8Array): Uint8Array {
+    if (bytes.length > this.limits.maxScriptBytes) {
+      this.stopAtLimit('Some scripts are too long to analyse completely.');
+    }
+    return bytes.subarray(0, this.limits.maxScriptBytes);
+  }
+
   private async analyzeScripts(): Promise<void> {
     for (const source of this.scriptSources) {
       if (source.value.type === 'ref' && this.analyzedScriptObjects.has(source.value.number)) {
         continue;
       }
       this.scriptsFound++;
-      if (this.encrypted || this.scriptsAnalyzed >= this.limits.maxScripts || this.timeUp()) {
+      if (this.scriptsAnalyzed >= this.limits.maxScripts || this.timeUp()) {
         this.scriptsUndecodable++;
+        this.noteSkippedScripts();
         continue;
       }
       const versions = await this.scriptBytes(source.value);
@@ -1009,9 +1202,14 @@ class DeepScanner {
         this.scriptsUndecodable++;
         continue;
       }
-      this.scriptsAnalyzed++;
+      if (this.encrypted && !source.hidden && source.value.type === 'string') {
+        // Strings of an encrypted document are unreadable, unless its /Encrypt entry is fake.
+        this.scriptsUndecodable++;
+      } else {
+        this.scriptsAnalyzed++;
+      }
       for (const bytes of versions) {
-        const limited = bytes.subarray(0, this.limits.maxScriptBytes);
+        const limited = this.limitScript(bytes);
         this.scriptBytesTotal += limited.length;
         this.recordPatterns(scriptBytesToText(limited));
       }
@@ -1019,12 +1217,11 @@ class DeepScanner {
   }
 
   private async analyzeXfa(): Promise<void> {
-    if (this.encrypted) {
-      return;
-    }
-    const references = this.xfaSources.flatMap((source) =>
-      source.type === 'array' ? source.items.filter((item) => item.type === 'ref') : [source],
-    );
+    // /XFA is a stream or an array of names and streams, and the array may itself be indirect.
+    const references = this.xfaSources.flatMap((source) => [
+      source,
+      ...this.resolveAll(source).flatMap((value) => (value.type === 'array' ? value.items : [])),
+    ]);
     for (const reference of references) {
       if (reference.type !== 'ref' || this.analyzedScriptObjects.has(reference.number)) {
         continue;
@@ -1038,9 +1235,10 @@ class DeepScanner {
         if (decoded === null) {
           continue;
         }
-        const limited = decoded.bytes.subarray(0, this.limits.maxScriptBytes);
+        const limited = this.limitScript(decoded.bytes);
         const text = scriptBytesToText(limited);
-        if (text.includes('<script')) {
+        // The element may carry a namespace prefix, as in <xfa:script>.
+        if (text.includes('<script') || text.includes(':script')) {
           this.xfaScripts++;
           this.scriptsFound++;
           this.scriptsAnalyzed++;
@@ -1064,6 +1262,7 @@ class DeepScanner {
     const incomplete = this.notes.size > 0 || this.objectStreamsIncomplete > 0;
     return {
       status: incomplete ? 'partial' : 'complete',
+      limitReached: this.limitReached,
       durationMs: Math.max(0, this.now() - this.startedAt),
       objectsIndexed: this.objects.length,
       objectStreams: this.objectStreams,
