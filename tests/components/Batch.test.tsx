@@ -61,7 +61,10 @@ describe('checking several files', () => {
     const summary = '1 high risk, 1 no indicators detected, 2 not scanned.';
     expect(screen.getByText(summary)).toBeInTheDocument();
     expect(screen.getByTestId('announcer')).toHaveTextContent(`All files checked: ${summary}`);
-    expect(document.title).toBe('4 files checked · PDF Signal');
+    // The title follows in an effect, shortly after the heading.
+    await waitFor(() => {
+      expect(document.title).toBe('4 files checked · PDF Signal');
+    });
   });
 
   it('opens the full result of a file and returns to its row', async () => {
