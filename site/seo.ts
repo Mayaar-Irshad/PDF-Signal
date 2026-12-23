@@ -7,7 +7,7 @@ import type { HtmlTagDescriptor } from 'vite';
 import type { GuideInfo } from '../src/guides/guideList';
 
 /** The public address. Other copies of the site name this one as the original. */
-export const SITE_URL = 'https://pdf-signal.vercel.app/';
+export const SITE_URL = 'https://pdfsignal.vercel.app/';
 const REPOSITORY_URL = 'https://github.com/Mayaar-Irshad/PDF-Signal';
 
 /** Date of the last change to the start page's content (YYYY-MM-DD). */

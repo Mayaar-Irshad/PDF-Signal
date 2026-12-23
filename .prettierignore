@@ -3,3 +3,5 @@ coverage
 node_modules
 package-lock.json
 tests/fixtures/pdfid-reference.json
+# Google checks the exact content of this file
+public/google*.html

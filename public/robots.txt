@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://pdf-signal.vercel.app/sitemap.xml
+Sitemap: https://pdfsignal.vercel.app/sitemap.xml

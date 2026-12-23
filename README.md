@@ -6,7 +6,7 @@
 
 **Check a PDF before you open it.**
 
-**[Open PDF Signal](https://pdf-signal.vercel.app)** · free, nothing to install, nothing uploaded
+**[Open PDF Signal](https://pdfsignal.vercel.app)** · free, nothing to install, nothing uploaded
 
 A browser-only PDF security triage tool: a verified TypeScript reimplementation of Didier
 Stevens' [PDFiD](https://github.com/DidierStevens/DidierStevensSuite/blob/master/pdfid.py), plus a
@@ -93,7 +93,7 @@ All screenshots are taken from the production build, scanning harmless sample an
 
 ## Using PDF Signal
 
-1. **Open the app** at [pdf-signal.vercel.app](https://pdf-signal.vercel.app), or run a local copy (see [Getting started](#getting-started)).
+1. **Open the app** at [pdfsignal.vercel.app](https://pdfsignal.vercel.app), or run a local copy (see [Getting started](#getting-started)).
 2. **Choose a file.** Drag one or more PDFs anywhere onto the page or press **Choose PDF files**. No
    suspicious file at hand? Pick one of the three harmless samples (a clean document, an
    auto-running script, and the same script hidden in a compressed object stream). They are
