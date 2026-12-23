@@ -37,30 +37,43 @@ function jsonLd(data: unknown): string {
 }
 
 function headTags(page: PageInfo, type: 'website' | 'article', data: unknown): HtmlTagDescriptor[] {
+  const image = `${SITE_URL}social-preview.png`;
+  const imageText =
+    'PDF Signal: Check a PDF before you open it. A file drawn as a page, with a script and an automatic action marked.';
   const property = (name: string, content: string): HtmlTagDescriptor => ({
     tag: 'meta',
     attrs: { property: name, content },
     injectTo: 'head',
   });
+  const named = (name: string, content: string, media?: string): HtmlTagDescriptor => ({
+    tag: 'meta',
+    attrs: { name, content, ...(media === undefined ? {} : { media }) },
+    injectTo: 'head',
+  });
   return [
     { tag: 'link', attrs: { rel: 'canonical', href: page.url }, injectTo: 'head' },
+    // Allows long text excerpts and large image previews in search results.
+    named('robots', 'index, follow, max-snippet:-1, max-image-preview:large'),
+    named('application-name', 'PDF Signal'),
+    named('author', 'PDF Signal'),
+    named('theme-color', '#2338c6', '(prefers-color-scheme: light)'),
+    named('theme-color', '#1f31ad', '(prefers-color-scheme: dark)'),
     property('og:type', type),
     property('og:site_name', 'PDF Signal'),
+    property('og:locale', 'en_US'),
     property('og:title', page.title),
     property('og:description', page.description),
     property('og:url', page.url),
-    property('og:image', `${SITE_URL}social-preview.png`),
+    property('og:image', image),
+    property('og:image:type', 'image/png'),
     property('og:image:width', '1200'),
     property('og:image:height', '630'),
-    property(
-      'og:image:alt',
-      'PDF Signal: Check a PDF before you open it. A file drawn as a page, with a script and an automatic action marked.',
-    ),
-    {
-      tag: 'meta',
-      attrs: { name: 'twitter:card', content: 'summary_large_image' },
-      injectTo: 'head',
-    },
+    property('og:image:alt', imageText),
+    named('twitter:card', 'summary_large_image'),
+    named('twitter:title', page.title),
+    named('twitter:description', page.description),
+    named('twitter:image', image),
+    named('twitter:image:alt', imageText),
     // A data block, not a script: browsers do not run it, so the security policy allows it.
     {
       tag: 'script',

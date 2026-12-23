@@ -51,6 +51,22 @@ describe.each(guides)('guide $guide.slug', ({ guide, html }) => {
     expect(structuredData(html)).toMatchObject({ '@context': 'https://schema.org' });
   });
 
+  it('has the tags that search engines and link previews read', () => {
+    for (const name of [
+      'description',
+      'robots',
+      'twitter:card',
+      'twitter:title',
+      'twitter:image',
+    ]) {
+      expect(html.match(new RegExp(`<meta name="${name}"`, 'g')), name).toHaveLength(1);
+    }
+    for (const name of ['og:title', 'og:description', 'og:url', 'og:image', 'og:type']) {
+      expect(html.match(new RegExp(`<meta property="${name}"`, 'g')), name).toHaveLength(1);
+    }
+    expect(html).not.toContain('noindex');
+  });
+
   it('runs no script and keeps the security policy', () => {
     expect(html.match(/<script(?! type="application\/ld\+json")/g)).toBeNull();
     expect(html).not.toMatch(/\sstyle="/);
