@@ -307,3 +307,30 @@ export interface Assessment {
   readonly visibilityLimits: readonly string[];
   readonly disclaimer: string;
 }
+
+/**
+ * What a region of the file holds. `structure`: objects and other PDF syntax. `text` and `data`:
+ * readable and binary stream contents. `stray`: binary data outside any stream. `outside`: bytes
+ * before the PDF header or after the last %%EOF marker.
+ */
+export type FileMapCell = 'structure' | 'text' | 'data' | 'stray' | 'outside';
+
+/** Position of a PDFiD name keyword such as /OpenAction. */
+export interface FileMapMarker {
+  readonly name: string;
+  readonly offset: number;
+  readonly cell: number;
+}
+
+/**
+ * A page-shaped overview of the file, read left to right and top to bottom. It is drawn next to
+ * the result and is not part of the scan result or the report.
+ */
+export interface FileMap {
+  readonly columns: number;
+  readonly rows: number;
+  /** At most `columns * rows` cells of equal size; fewer for very small files. */
+  readonly cells: readonly FileMapCell[];
+  readonly markers: readonly FileMapMarker[];
+  readonly markersOmitted: number;
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assessIndicators } from '../assessment/assessIndicators';
-import type { Assessment, ScanResult } from '../types/analysis';
+import type { Assessment, FileMap, ScanResult } from '../types/analysis';
 import {
   sanitizeFileName,
   validatePdfFile,
@@ -24,6 +24,8 @@ export interface AnalysisResult {
   readonly file: SelectedFileInfo;
   readonly scan: ScanResult;
   readonly assessment: Assessment;
+  /** Overview of the file's layout for display; absent when the scan was skipped. */
+  readonly fileMap?: FileMap | null;
 }
 
 export interface ScanFailure {
@@ -111,12 +113,16 @@ export function usePdfAnalysis(client: PdfScanClient): PdfAnalysisControls {
         progress: { stage: 'reading', fraction: 0 },
       });
 
+      let fileMap: FileMap | null = null;
       client
         .scan(
           file,
           { force },
           {
             signal: abort.signal,
+            onFileMap: (map) => {
+              fileMap = map;
+            },
             onProgress: (progress) => {
               if (token === generation.current) {
                 setState((previous) =>
@@ -131,7 +137,8 @@ export function usePdfAnalysis(client: PdfScanClient): PdfAnalysisControls {
             return;
           }
           pendingFile.current = null;
-          const analysis: AnalysisResult = { file: info, scan, assessment: assessIndicators(scan) };
+          const assessment = assessIndicators(scan);
+          const analysis: AnalysisResult = { file: info, scan, assessment, fileMap };
           setState({ status: 'complete', file: info, issues, analysis });
         })
         .catch((error: unknown) => {

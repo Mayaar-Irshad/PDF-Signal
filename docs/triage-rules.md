@@ -66,7 +66,7 @@ normal severity.
 | Indicators warrant further investigation            | Exactly one priority or review finding      |
 | Multiple potentially suspicious indicators detected | Two or more priority or review findings     |
 
-Each level comes with a recommended next step ("What to do"). Context findings never raise the level. Object streams that could not be decompressed,
+Each level comes with a recommended next step. Context findings never raise the level. Object streams that could not be decompressed,
 encryption, forced mode, truncation and deep-analysis limits are listed as "what this scan could
 not see".
 

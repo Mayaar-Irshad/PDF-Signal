@@ -349,3 +349,50 @@ describe('PDF scan client failure handling', () => {
     }).not.toThrow();
   });
 });
+
+describe('PDF scan client spare worker', () => {
+  function setup() {
+    const workers: InProcessWorker[] = [];
+    const client = createPdfScanClient({
+      keepSpareWorker: true,
+      createWorker: () => {
+        const worker = new InProcessWorker();
+        workers.push(worker);
+        return worker;
+      },
+    });
+    return { workers, client };
+  }
+
+  it('gives every scan a worker that has never seen another file', async () => {
+    const { workers, client } = setup();
+    client.warmUp?.();
+    client.warmUp?.();
+    expect(workers).toHaveLength(1);
+    for (let scans = 1; scans <= 3; scans++) {
+      await client.scan(pdfFile(), { force: false });
+      expect(workers).toHaveLength(scans + 1);
+      expect(workers[scans - 1]).toMatchObject({ terminated: true });
+      expect(workers[scans]).toMatchObject({ terminated: false, received: [] });
+    }
+    expect(workers.map((worker) => worker.received.length)).toEqual([1, 1, 1, 0]);
+  });
+
+  it('replaces a spare worker that failed before it was used', async () => {
+    const { workers, client } = setup();
+    client.warmUp?.();
+    workers[0]?.fail();
+    expect(workers[0]?.terminated).toBe(true);
+    const result = await client.scan(pdfFile(), { force: false });
+    expect(result.keywords.length).toBeGreaterThan(0);
+    expect(workers[0]?.received).toEqual([]);
+  });
+
+  it('sends the map of the file before the result', async () => {
+    const order: string[] = [];
+    await setup()
+      .client.scan(pdfFile(), { force: false }, { onFileMap: () => order.push('map') })
+      .then(() => order.push('result'));
+    expect(order).toEqual(['map', 'result']);
+  });
+});

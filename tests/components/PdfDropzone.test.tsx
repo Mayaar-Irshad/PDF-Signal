@@ -6,9 +6,9 @@ import { PdfDropzone } from '../../src/components/upload/PdfDropzone';
 const MB = 1024 * 1024;
 
 function setup() {
-  const onFileSelected = vi.fn<(file: File) => void>();
-  render(<PdfDropzone onFileSelected={onFileSelected} maxFileSizeBytes={10 * MB} />);
-  return { onFileSelected, user: userEvent.setup({ applyAccept: false }) };
+  const onFilesSelected = vi.fn<(files: readonly File[]) => void>();
+  render(<PdfDropzone onFilesSelected={onFilesSelected} maxFileSizeBytes={10 * MB} />);
+  return { onFilesSelected, user: userEvent.setup({ applyAccept: false }) };
 }
 
 const pdf = () => new File(['%PDF-1.7\n'], 'doc.pdf', { type: 'application/pdf' });
@@ -20,17 +20,18 @@ function drop(files: File[]) {
 describe('PdfDropzone', () => {
   it('offers an accessible picker that states the accepted type and size limit', () => {
     setup();
-    const button = screen.getByRole('button', { name: 'Choose a PDF file' });
-    expect(button).toHaveAccessibleDescription(/PDF, up to 10 MB/);
-    expect(screen.getByRole('heading', { name: 'Drag and drop a PDF here' })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Choose PDF files' });
+    expect(button).toHaveAccessibleDescription(/up to 10 MB each/);
+    expect(screen.getByRole('heading', { name: 'Drop PDFs here' })).toBeInTheDocument();
     expect(screen.getByTestId('file-input')).toHaveAttribute('accept', '.pdf,application/pdf');
+    expect(screen.getByTestId('file-input')).toHaveAttribute('multiple');
   });
 
   it('opens the file chooser from the keyboard', async () => {
     const { user } = setup();
     const click = vi.spyOn(HTMLInputElement.prototype, 'click');
     await user.tab();
-    expect(screen.getByRole('button', { name: 'Choose a PDF file' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Choose PDF files' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(click).toHaveBeenCalledTimes(1);
     await user.keyboard(' ');
@@ -39,43 +40,45 @@ describe('PdfDropzone', () => {
   });
 
   it('passes a picked file on, regardless of its declared type', async () => {
-    const { onFileSelected, user } = setup();
+    const { onFilesSelected, user } = setup();
     const disguised = new File(['%PDF-1.7'], 'photo.jpg', { type: 'image/jpeg' });
     await user.upload(screen.getByTestId('file-input'), disguised);
-    expect(onFileSelected).toHaveBeenCalledWith(disguised);
+    expect(onFilesSelected).toHaveBeenCalledWith([disguised]);
   });
 
   it('allows picking the same file twice', async () => {
-    const { onFileSelected, user } = setup();
+    const { onFilesSelected, user } = setup();
     const file = pdf();
     await user.upload(screen.getByTestId('file-input'), file);
     await user.upload(screen.getByTestId('file-input'), file);
-    expect(onFileSelected).toHaveBeenCalledTimes(2);
+    expect(onFilesSelected).toHaveBeenCalledTimes(2);
   });
 
   it('accepts a single dropped file', () => {
-    const { onFileSelected } = setup();
+    const { onFilesSelected } = setup();
     const file = pdf();
     drop([file]);
-    expect(onFileSelected).toHaveBeenCalledWith(file);
+    expect(onFilesSelected).toHaveBeenCalledWith([file]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('rejects multiple dropped files with an explanation', () => {
-    const { onFileSelected } = setup();
-    drop([pdf(), pdf()]);
-    expect(onFileSelected).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      '2 files were dropped. Drop a single PDF file at a time.',
-    );
+  it('passes on every file of a drop or a selection', async () => {
+    const { onFilesSelected, user } = setup();
+    const files = [pdf(), pdf(), pdf()];
+    drop(files);
+    expect(onFilesSelected).toHaveBeenLastCalledWith(files);
+    await user.upload(screen.getByTestId('file-input'), files);
+    expect(onFilesSelected).toHaveBeenCalledTimes(2);
+    expect(onFilesSelected).toHaveBeenLastCalledWith(files);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('explains an empty drop and clears the message after a valid drop', () => {
-    const { onFileSelected } = setup();
+    const { onFilesSelected } = setup();
     drop([]);
     expect(screen.getByRole('alert')).toHaveTextContent(/Nothing was dropped/);
     drop([pdf()]);
-    expect(onFileSelected).toHaveBeenCalledTimes(1);
+    expect(onFilesSelected).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -86,7 +89,7 @@ describe('PdfDropzone', () => {
     expect(zone).not.toHaveClass('dropzone--active');
     fireEvent.dragEnter(zone, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
     expect(zone).toHaveClass('dropzone--active');
-    expect(screen.getByRole('heading', { name: 'Drop the file to scan it' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Drop to scan' })).toBeInTheDocument();
     fireEvent.dragLeave(zone, { relatedTarget: document.body });
     expect(zone).not.toHaveClass('dropzone--active');
   });

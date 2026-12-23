@@ -1,9 +1,11 @@
 import { useId, useState, type DragEvent, type Ref } from 'react';
 import { formatBytes } from '../../features/pdf-analysis/validation/validatePdfFile';
+import { FileMapView } from '../results/FileMapView';
+import { EXAMPLE_MAP } from './exampleMap';
 import { FilePicker } from './FilePicker';
 
 interface PdfDropzoneProps {
-  readonly onFileSelected: (file: File) => void;
+  readonly onFilesSelected: (files: readonly File[]) => void;
   readonly maxFileSizeBytes: number;
   readonly pickerButtonRef?: Ref<HTMLButtonElement>;
 }
@@ -13,11 +15,11 @@ function containsFiles(event: DragEvent<HTMLElement>): boolean {
 }
 
 /**
- * Drag-and-drop area with a file-picker button for keyboard and touch users. Exactly one
- * file is accepted per drop.
+ * The page-shaped drop target, with a file-picker button for keyboard and touch users. One file
+ * opens its result; several are scanned as a batch.
  */
 export function PdfDropzone({
-  onFileSelected,
+  onFilesSelected,
   maxFileSizeBytes,
   pickerButtonRef,
 }: PdfDropzoneProps) {
@@ -45,16 +47,12 @@ export function PdfDropzone({
     event.preventDefault();
     setDragging(false);
     const files = Array.from(event.dataTransfer.files);
-    if (files.length !== 1 || files[0] === undefined) {
-      setDropError(
-        files.length === 0
-          ? 'Nothing was dropped. Drop a single PDF file, or use the button.'
-          : `${files.length} files were dropped. Drop a single PDF file at a time.`,
-      );
+    if (files.length === 0) {
+      setDropError('Nothing was dropped. Drop PDF files here, or use the button.');
       return;
     }
     setDropError(null);
-    onFileSelected(files[0]);
+    onFilesSelected(files);
   };
 
   return (
@@ -67,35 +65,25 @@ export function PdfDropzone({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <svg className="dropzone__icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-        <path
-          d="M13 6h16l9 9v27H13z M29 6v9h9 M25.5 22v13 M19.5 29l6 6 6-6"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      <FileMapView map={EXAMPLE_MAP} interpretations={[]} highRisk={false} />
+      <div className="dropzone__content">
+        <h2 id={`${hintId}-title`} className="dropzone__title">
+          {dragging ? 'Drop to scan' : 'Drop PDFs here'}
+        </h2>
+        <FilePicker
+          onFilesSelected={onFilesSelected}
+          buttonRef={pickerButtonRef}
+          describedBy={hintId}
         />
-      </svg>
-      <h2 id={`${hintId}-title`} className="dropzone__title">
-        {dragging ? 'Drop the file to scan it' : 'Drag and drop a PDF here'}
-      </h2>
-      <p className="dropzone__or" aria-hidden="true">
-        or
-      </p>
-      <FilePicker
-        onFileSelected={onFileSelected}
-        buttonRef={pickerButtonRef}
-        describedBy={hintId}
-      />
-      <p id={hintId} className="dropzone__hint">
-        PDF, up to {formatBytes(maxFileSizeBytes)}, one file at a time.
-      </p>
-      {dropError !== null && (
-        <p className="dropzone__error" role="alert">
-          {dropError}
+        <p id={hintId} className="dropzone__hint">
+          One or many, up to {formatBytes(maxFileSizeBytes)} each. They stay on this device.
         </p>
-      )}
+        {dropError !== null && (
+          <p className="dropzone__error" role="alert">
+            {dropError}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

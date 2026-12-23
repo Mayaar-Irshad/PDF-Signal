@@ -72,6 +72,7 @@ describe('security invariants', () => {
       'default-src': "'none'",
       'script-src': "'self'",
       'style-src': "'self'",
+      'font-src': "'self'",
       'connect-src': "'none'",
       'object-src': "'none'",
       'base-uri': "'none'",

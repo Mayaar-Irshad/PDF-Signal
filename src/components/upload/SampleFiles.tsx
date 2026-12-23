@@ -25,11 +25,8 @@ export function SampleFiles({ onFileSelected }: SampleFilesProps) {
   return (
     <section className="samples" aria-labelledby="samples-heading">
       <h2 id="samples-heading" className="samples__title">
-        No suspicious PDF at hand?
+        Or try a harmless sample
       </h2>
-      <p className="samples__intro">
-        Try a harmless sample. It is generated in your browser and scanned like any other file.
-      </p>
       <ul className="samples__list">
         {samples.map((sample) => (
           <li key={sample.id}>

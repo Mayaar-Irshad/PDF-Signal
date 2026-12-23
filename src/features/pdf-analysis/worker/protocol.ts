@@ -1,4 +1,4 @@
-import { SCAN_RESULT_SCHEMA_VERSION, type ScanResult } from '../types/analysis';
+import { SCAN_RESULT_SCHEMA_VERSION, type FileMap, type ScanResult } from '../types/analysis';
 
 /**
  * Messages exchanged between the main thread and the scan worker. Both sides validate every
@@ -24,6 +24,7 @@ export type WorkerResponseMessage =
       readonly stage: ScanStage;
       readonly fraction: number;
     }
+  | { readonly type: 'file-map'; readonly requestId: string; readonly map: FileMap }
   | { readonly type: 'result'; readonly requestId: string; readonly result: ScanResult }
   | {
       readonly type: 'error';
@@ -255,6 +256,35 @@ function isDeepScanResult(value: unknown): boolean {
   );
 }
 
+const MAP_CELLS: readonly unknown[] = ['structure', 'text', 'data', 'stray', 'outside'];
+const MAX_MAP_SIDE = 256;
+
+function isMapSide(value: unknown): value is number {
+  return isCount(value) && value > 0 && value <= MAX_MAP_SIDE;
+}
+
+export function isFileMap(value: unknown): value is FileMap {
+  if (!isRecord(value) || !isMapSide(value.columns) || !isMapSide(value.rows)) {
+    return false;
+  }
+  const { cells, markers } = value;
+  return (
+    Array.isArray(cells) &&
+    cells.length <= value.columns * value.rows &&
+    cells.every((cell) => MAP_CELLS.includes(cell)) &&
+    isCount(value.markersOmitted) &&
+    Array.isArray(markers) &&
+    markers.every(
+      (marker) =>
+        isRecord(marker) &&
+        typeof marker.name === 'string' &&
+        isCount(marker.offset) &&
+        isCount(marker.cell) &&
+        marker.cell < cells.length,
+    )
+  );
+}
+
 export function isWorkerResponseMessage(value: unknown): value is WorkerResponseMessage {
   if (!isRecord(value) || !isRequestId(value.requestId)) {
     return false;
@@ -268,6 +298,8 @@ export function isWorkerResponseMessage(value: unknown): value is WorkerResponse
         value.fraction >= 0 &&
         value.fraction <= 1
       );
+    case 'file-map':
+      return isFileMap(value.map);
     case 'result':
       return isScanResult(value.result);
     case 'error':

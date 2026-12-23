@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SelectedFileInfo } from '../../features/pdf-analysis/hooks/usePdfAnalysis';
 import type { ScanResult } from '../../features/pdf-analysis/types/analysis';
 import { formatBytes } from '../../features/pdf-analysis/validation/validatePdfFile';
+import { copyText } from '../clipboard';
 
 interface ScanSummaryProps {
   readonly file: SelectedFileInfo;
@@ -35,21 +36,6 @@ function formatTimestamp(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
-/** Copies text with the Clipboard API, which browsers only provide in secure contexts. */
-async function copyText(text: string): Promise<boolean> {
-  const clipboard: { writeText?: (data: string) => Promise<void> } | undefined =
-    typeof navigator === 'object' ? navigator.clipboard : undefined;
-  if (clipboard?.writeText === undefined) {
-    return false;
-  }
-  try {
-    await clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function CopyButton({ text, label }: { readonly text: string; readonly label: string }) {
   const [status, setStatus] = useState('');
   return (
@@ -77,9 +63,13 @@ export function ScanSummary({ file, scan }: ScanSummaryProps) {
   const eof = scan.eof;
   const bytesAfterLastEof = eof?.bytesAfterLastEof ?? null;
   return (
-    <section id="section-summary" className="card scan-summary" aria-labelledby="summary-heading">
+    <section
+      id="section-summary"
+      className="section scan-summary"
+      aria-labelledby="summary-heading"
+    >
       <h2 id="summary-heading" className="section-heading">
-        Scan summary
+        File details
       </h2>
       <dl className="facts">
         <div className="facts__item facts__item--wide">

@@ -91,7 +91,7 @@ export function KeywordResultsTable({
   return (
     <section
       id="section-keywords"
-      className="card keyword-table"
+      className="section keyword-table"
       aria-labelledby="keywords-heading"
     >
       <h2 id="keywords-heading" className="section-heading">

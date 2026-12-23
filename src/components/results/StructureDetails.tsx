@@ -14,7 +14,7 @@ export function StructureDetails({ scan }: StructureDetailsProps) {
   return (
     <section
       id="section-structure"
-      className="card structure-details"
+      className="section structure-details"
       aria-labelledby="structure-heading"
     >
       <h2 id="structure-heading" className="section-heading">
