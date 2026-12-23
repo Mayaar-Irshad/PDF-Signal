@@ -99,6 +99,7 @@ describe('PDF value parser', () => {
 describe('object indexing', () => {
   it('finds object headers and ignores endobj and partial words', () => {
     expect(findNextObjectHeader(bytes('12 0 obj'), 0)).toEqual({
+      start: 0,
       number: 12,
       generation: 0,
       bodyStart: 8,

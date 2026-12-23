@@ -31,7 +31,7 @@ import { explanationFor, TRIAGE_DISCLAIMER } from './indicatorExplanations';
  * Keyword counts include occurrences found inside compressed object streams by the deep
  * analysis. The level is not a probability of maliciousness. See README.md, "Triage rules".
  */
-export const RULES_VERSION = '2.1.0';
+export const RULES_VERSION = '2.2.0';
 
 /** Human-readable summary of the rules below, shown in the interface. */
 export const RULE_DESCRIPTIONS = {
@@ -55,6 +55,7 @@ export const RULE_DESCRIPTIONS = {
     'Script content using functions worth reviewing (eval, unescape, network or mail access, …).',
     'Attached archives (.zip, .iso, …) or macro-capable Office documents.',
     'JavaScript, launch actions, embedded files or rich media found only inside compressed object streams, and object streams that could not be fully inspected.',
+    'A deep analysis that stopped at a size, count or time limit before it had checked everything.',
     'Different counts for "obj" and "endobj", or for "stream" and "endstream"; a %PDF header not at byte 0; non-whitespace data after the last %%EOF.',
   ],
   informational: [
@@ -139,6 +140,7 @@ const ADVICE: Record<AssessmentLevel, string> = {
 class Counts {
   private readonly visible = new Map<string, number>();
   private readonly hidden = new Map<string, number>();
+  private readonly hiddenHex = new Map<string, number>();
 
   constructor(keywords: readonly KeywordCount[], deep: DeepScanResult | null) {
     for (const keyword of keywords) {
@@ -146,6 +148,7 @@ class Counts {
     }
     for (const keyword of deep?.hiddenKeywords ?? []) {
       this.hidden.set(keyword.name, keyword.count);
+      this.hiddenHex.set(keyword.name, keyword.hexcodeCount);
     }
   }
 
@@ -155,6 +158,11 @@ class Counts {
 
   hiddenOf(name: string): number {
     return this.hidden.get(name) ?? 0;
+  }
+
+  /** Occurrences in object streams that were written with hexadecimal escapes. */
+  hiddenHexOf(name: string): number {
+    return this.hiddenHex.get(name) ?? 0;
   }
 
   total(name: string): number {
@@ -404,6 +412,16 @@ function deepFindings(
       evidence: [`${deep.objectStreamsIncomplete} of ${deep.objectStreams} object stream(s)`],
     });
   }
+  if (deep.limitReached) {
+    findings.push({
+      id: 'analysis-incomplete',
+      severity: 'review',
+      title: 'Deep analysis stopped at a limit',
+      detail:
+        'The document is so large or so unusually built that part of it was not checked, including possibly scripts or actions. Malicious files can do this on purpose to exhaust analysis tools.',
+      evidence: ['See "What this scan could not see"'],
+    });
+  }
   return findings;
 }
 
@@ -497,7 +515,12 @@ function indicatorFindings(
     }
   }
 
-  const obfuscated = keywords.filter((keyword) => keyword.hexcodeCount > 0);
+  const obfuscated = keywords
+    .map(({ name, hexcodeCount }) => ({
+      name,
+      hexcodeCount: hexcodeCount + counts.hiddenHexOf(name),
+    }))
+    .filter((keyword) => keyword.hexcodeCount > 0);
   if (obfuscated.length > 0) {
     findings.push({
       id: 'hex-obfuscation',
@@ -662,7 +685,8 @@ function interpret(
   deep: DeepScanResult | null,
   streamOnly: ReadonlySet<string>,
 ): KeywordInterpretation {
-  const { name, count, hexcodeCount, kind } = keyword;
+  const { name, count, kind } = keyword;
+  const hexcodeCount = keyword.hexcodeCount + counts.hiddenHexOf(name);
   const hiddenCount = counts.hiddenOf(name);
   if (count === 0 && hiddenCount === 0) {
     return {

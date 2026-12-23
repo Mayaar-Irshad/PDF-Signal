@@ -114,27 +114,32 @@ require-trusted-types-for 'script'; trusted-types default
 ### Deep analysis (decompression and parsing)
 
 The deep analysis decompresses streams and parses objects from an untrusted file, so it is
-bounded throughout (`engine/deepScan.ts`, `pdfObjects.ts`, `streamFilters.ts`):
+bounded throughout (`engine/deepScan.ts`, `pdfObjects.ts`, `streamFilters.ts`,
+`inflate.ts`):
 
 - **Decompression bombs.** FlateDecode uses the browser's `DecompressionStream`, read chunk by
   chunk and cancelled as soon as the output passes its budget: 16 MB per stream, 96 MB in total,
   at most 2,000 streams. A stream that inflates beyond its budget is truncated and reported. A
+  Streams that the browser rejects (extra trailing bytes, wrong checksum) are decoded again by a
+  small built-in decoder with the same budget, because readers accept them. A
   test inflates a ~4 KB stream of 4 MB of zeros and checks that it stops at the cap.
-- **Parser limits.** Nesting depth 32, 20,000 entries per array or dictionary, 2 MB per string,
+- **Parser limits.** Nesting depth 32, 16 MB per string, 5,000 scripts,
   500,000 tokens per object and 20,000,000 per document (shared across all parsing, so repeated
-  offsets cannot multiply the work), 100,000 objects, 2,000,000 visited values, 20,000 action
+  offsets cannot multiply the work), 256 MB of parsed bytes counting repeated reads, 100,000 objects, 2,000,000 visited values, 20,000 action
   sources, action chains followed to depth 16 with cycle detection and memoisation, and one
   15-second deadline checked during indexing, parsing, classification and decoding (inside the
-  30-second scan timeout). Malformed input yields partial results, never an exception; a
+  30-second scan timeout). Reaching a limit is reported as a finding.
+  Malformed input yields partial results, never an exception; a
   randomized hostile-input test checks this.
 - **Evasion resistance.** Every definition of an object is analysed, so a decoy or an
   incremental update cannot shadow the object a reader will actually use. Encryption is read from
   the trailer or cross-reference stream, never from an `/Encrypt` token that could sit in a
-  string. Objects after an unterminated or oversized object are still found. Object streams that
+  string, and streams that decompress cleanly are inspected even then. Indirect stream entries
+  and predictors are resolved. Objects after an unterminated or oversized object are still found. Object streams that
   could not be fully inspected (failures, decompression bombs, budget limits) are reported and
   keep the keyword-based fallback active. File-derived names never reach the result: unknown
   event keys and action types are reported as "other". These protections come from an
-  independent review and are covered by `tests/unit/evasionRegression.test.ts`.
+  independent review and are covered by `tests/unit/evasionRegression.test.ts` and `reviewRegression.test.ts`.
 - **No execution.** Scripts are decoded to text and searched for fixed substrings. They are never
   evaluated, emulated or rendered. Script text, URLs, launch targets and attachment names are discarded after analysis; only counts, action types and pattern identifiers reach the result, the interface
   and the report (tested with marker strings).
