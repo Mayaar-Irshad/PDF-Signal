@@ -6,13 +6,15 @@
 
 **Check a PDF before you open it.**
 
+**[Open PDF Signal](https://pdf-signal.vercel.app)** · free, nothing to install, nothing uploaded
+
 A browser-only PDF security triage tool: a verified TypeScript reimplementation of Didier
 Stevens' [PDFiD](https://github.com/DidierStevens/DidierStevensSuite/blob/master/pdfid.py), plus a
 deep analysis that finds what keyword scanners miss, all running locally in your browser.
 
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-775%20passing-2ea043)
+![Tests](https://img.shields.io/badge/tests-793%20passing-2ea043)
 ![PDFiD parity](https://img.shields.io/badge/pdfid.py%200.2.10-parity%20verified-0b7a6e)
 ![No backend](https://img.shields.io/badge/backend-none-6e7781)
 ![License MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -37,6 +39,7 @@ deep analysis that finds what keyword scanners miss, all running locally in your
 - [Testing and quality](#testing-and-quality)
 - [Technology stack](#technology-stack)
 - [Project structure](#project-structure)
+- [Search engines and link previews](#search-engines-and-link-previews)
 - [Deploying to GitHub Pages](#deploying-to-github-pages)
 - [Limitations](#limitations)
 - [Roadmap](#roadmap)
@@ -90,7 +93,7 @@ All screenshots are taken from the production build, scanning harmless sample an
 
 ## Using PDF Signal
 
-1. **Open the app**, either a deployed copy or a local one (see [Getting started](#getting-started)).
+1. **Open the app** at [pdf-signal.vercel.app](https://pdf-signal.vercel.app), or run a local copy (see [Getting started](#getting-started)).
 2. **Choose a file.** Drag one or more PDFs anywhere onto the page or press **Choose PDF files**. No
    suspicious file at hand? Pick one of the three harmless samples (a clean document, an
    auto-running script, and the same script hidden in a compressed object stream). They are
@@ -251,7 +254,7 @@ changes with `npm run build && npm run preview`.
 
 ## Testing and quality
 
-- **775 tests** (Vitest + React Testing Library) pass, plus 2 live pdfid.py tests that run only
+- **793 tests** (Vitest + React Testing Library) pass, plus 2 live pdfid.py tests that run only
   when `PDFID_PY` is set: unit tests for every engine module, integration tests through the real
   worker handler, component and full-flow tests in jsdom, and the recorded pdfid.py parity suite.
 - Benign synthetic fixtures built byte by byte; no real malware is used or committed.
@@ -300,12 +303,27 @@ src/
 │   │   ├── hooks/              upload → scan → assess workflow, one file or many
 │   │   └── types/              shared result types
 │   └── samples/                harmless sample PDFs generated in the browser
+├── guides/                     guide pages (static, no script)
+├── prerender.tsx               renders all pages to HTML during the build
 ├── security/                   Trusted Types policy
 └── styles/                     design tokens, global and accessibility styles
+site/                           page metadata, structured data, site map and the prerender step
 tests/                          unit · integration · components · parity · fixtures
 scripts/pdfid_reference.py      runs pdfid.py for the parity tests
 docs/                           PDFiD study, triage rules, screenshots
 ```
+
+## Search engines and link previews
+
+`npm run build` writes the start page and the guides as finished HTML, so search engines and
+visitors without JavaScript can read them. The browser then takes over the start page. The build
+also adds canonical addresses, link previews, structured data and `sitemap.xml`.
+
+- The public address is `SITE_URL` in [site/seo.ts](site/seo.ts). If it changes, also update
+  [public/robots.txt](public/robots.txt).
+- To add a guide, describe it in `src/guides/guideList.ts`, write its page, and add it to
+  `src/prerender.tsx`. After changing a guide, update its `updated` date.
+- Guides exist only in the build: use `npm run build && npm run preview` to read them locally.
 
 ## Deploying to GitHub Pages
 

@@ -100,6 +100,6 @@ describe('focus and page title', () => {
       expect(document.title).toBe('Inconclusive · notes.pdf · PDF Signal');
     });
     await user.click(screen.getAllByRole('button', { name: 'Scan another file' })[0]!);
-    expect(document.title).toBe('PDF Signal · Local PDF security triage');
+    expect(document.title).toBe('Check a PDF for malware without uploading it · PDF Signal');
   });
 });

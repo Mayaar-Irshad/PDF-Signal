@@ -48,12 +48,12 @@ describe('App', () => {
 
   it('starts with the upload area, privacy statement and limitations', () => {
     setup();
-    expect(screen.getByRole('heading', { level: 1, name: 'PDF Signal' })).toBeInTheDocument();
+    expect(screen.getByText('PDF Signal', { selector: 'header *' })).toBeInTheDocument();
     expect(
       screen.getByText('Files are scanned in this browser and never uploaded'),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Check a PDF before you open it.' }),
+      screen.getByRole('heading', { level: 1, name: 'Check a PDF before you open it.' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('complementary', { name: 'Your file stays on this device' }),
