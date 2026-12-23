@@ -49,6 +49,12 @@ jobs:
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=moderate
 
+      # Development tools never reach the published site, so a new advisory is shown as a failed
+      # step without blocking the build.
+      - name: Audit development dependencies
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
   pdfid-parity:
     name: Compare with pdfid.py 0.2.10
     runs-on: ubuntu-latest

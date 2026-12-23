@@ -83,11 +83,11 @@ describe('buildJsonReport', () => {
     ]);
     expect(parsed).toMatchObject({
       reportSchemaVersion: 2,
-      application: { name: 'PDF Signal', version: '1.2.0' },
+      application: { name: 'PDF Signal', version: '1.3.0' },
       generatedAt: '2026-03-04T05:06:07.000Z',
-      scanner: { version: '1.2.0', pdfidReferenceVersion: '0.2.10', resultSchemaVersion: 2 },
+      scanner: { version: '1.3.0', pdfidReferenceVersion: '0.2.10', resultSchemaVersion: 2 },
       file: { name: 'Quarterly <b>report</b>.pdf', sizeBytes: input.scan.sizeBytes, sha256: SHA },
-      assessment: { level: 'multiple', rulesVersion: '2.1.0' },
+      assessment: { level: 'multiple', rulesVersion: '2.2.0' },
       incompleteAnalysis: false,
     });
     expect(parsed.keywords).toHaveLength(21);

@@ -186,7 +186,17 @@ describe('deepScanPdf', () => {
   });
 
   it('skips decoding for encrypted documents and says so', async () => {
-    const deep = await deepOf('objstm-hidden-javascript', { encrypted: true });
+    const plain = objectStream([{ number: 10, body: '<< /S /JavaScript /JS (x) >>' }]);
+    const encrypted = {
+      ...plain,
+      stream: bytes(plain.stream ?? '').map((byte, index) => byte ^ ((index * 73 + 41) & 0xff)),
+    };
+    const pdf = createTestPdf({
+      objects: [...BASIC_OBJECTS, encrypted],
+      trailerEntries: ' /Encrypt 9 0 R',
+    });
+    const deep = await deepScanPdf(pdf);
+    expect(deep.objectStreamsIncomplete).toBe(1);
     expect(deep.streamsDecoded).toBe(0);
     expect(deep.status).toBe('partial');
     expect(deep.notes.join(' ')).toMatch(/encrypted/);
