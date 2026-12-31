@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AppFooter } from '../components/layout/AppFooter';
+import { SecurityPattern } from '../components/brand/SecurityPattern';
 import { AppHeader } from '../components/layout/AppHeader';
 import { GUIDES, type GuideInfo } from './guideList';
 
@@ -15,19 +16,20 @@ export function GuidePage({ guide, children }: GuidePageProps) {
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <AppHeader homeHref="../" />
+      <AppHeader onBrand homeHref="../" />
       <main id="main" className="app-main" tabIndex={-1}>
-        <article className="guide">
+        <div className="guide-hero">
+          <SecurityPattern className="security-pattern--fade" />
           <h1 className="guide__title">{guide.heading}</h1>
           <p className="guide__lead">{guide.summary}</p>
           <p>
-            <a className="button button--primary guide__action" href="../">
+            <a className="button guide__action" href="../">
               Open the PDF scanner
             </a>
           </p>
-          {children}
-        </article>
-        <nav className="guide guide__more" aria-labelledby="more-heading">
+        </div>
+        <article className="guide">{children}</article>
+        <nav className="guide-more" aria-labelledby="more-heading">
           <h2 id="more-heading">More guides</h2>
           <ul>
             {GUIDES.filter((other) => other.slug !== guide.slug).map((other) => (

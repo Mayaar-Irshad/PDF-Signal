@@ -84,7 +84,12 @@ export function DeepAnalysis({ deep, highRisk }: DeepAnalysisProps) {
         {deep.actions.length === 0 ? (
           <p className="muted">No actions were found.</p>
         ) : (
-          <div className="table-scroll" role="region" aria-label="Actions table" tabIndex={0}>
+          <div
+            className="table-scroll actions-table"
+            role="region"
+            aria-label="Actions table"
+            tabIndex={0}
+          >
             <table>
               <caption className="visually-hidden">
                 Actions in the document, what triggers them and their risk. {highRiskActions}{' '}

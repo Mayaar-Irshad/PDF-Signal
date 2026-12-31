@@ -105,6 +105,7 @@
   --map-data: #2c3da6;
   --map-stray: #e07a00;
   --map-outside: #a7a9b8;
+  --map-beam: #2438c4;
   --mark-danger: #e0142e;
   --mark-caution: #ff8a1f;
   --mark-review: #ffd11a;
@@ -141,13 +142,9 @@
     --color-review: #ffdf6b;
     --color-review-soft: #33314c;
 
-    --map-page: #1b2453;
-    --map-structure: #37437f;
-    --map-text: #6272c9;
-    --map-data: #aab6ff;
-    --map-outside: #7d8099;
-    --mark-context: #0c112e;
-    --mark-edge: #ffffff;
+    /* The drawn pages stay paper, a little dimmed. */
+    --map-page: #e9edfb;
+    --map-structure: #bcc8f0;
 
     --shadow-page: 0 1px 2px rgb(0 0 0 / 0.4), 0 1.5rem 2.75rem -1rem rgb(0 0 0 / 0.7);
   }

@@ -86,7 +86,7 @@ export function IndicatorDetails({ keywords, interpretations, highRisk }: Indica
                   )}
                 </h3>
                 <p className="indicator-card__interpretation">{interpretation?.text}</p>
-                <details className="indicator-card__more" open={danger}>
+                <details className="indicator-card__more">
                   <summary>About {keyword.name}</summary>
                   <ExplanationList name={keyword.name} />
                 </details>
