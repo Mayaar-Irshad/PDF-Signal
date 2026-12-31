@@ -113,6 +113,21 @@ describe('threat highlighting', () => {
     expect(document.body).not.toHaveTextContent('1 + 1');
   });
 
+  it('counts the listed findings by severity in the verdict', async () => {
+    await renderFixture('javascript-open-action');
+    const tally = within(screen.getByRole('list', { name: 'Findings by severity' }));
+    const total = tally
+      .getAllByRole('listitem')
+      .reduce((sum, item) => sum + Number.parseInt(item.textContent, 10), 0);
+    expect(tally.getByText(/1 high risk/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: `Findings (${total})` })).toBeInTheDocument();
+  });
+
+  it('shows no severity count when nothing was found', async () => {
+    await renderFixture('minimal');
+    expect(screen.queryByRole('list', { name: 'Findings by severity' })).toBeNull();
+  });
+
   it('offers section navigation', async () => {
     await renderFixture('minimal');
     const nav = screen.getByRole('navigation', { name: 'Result sections' });

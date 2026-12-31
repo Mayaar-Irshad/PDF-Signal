@@ -277,8 +277,9 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
             <WhatItFinds />
             <GuideLinks />
             <div className="about">
-              <Limitations />
+              <SecurityPattern className="security-pattern--fade" />
               <PrivacyNotice />
+              <Limitations />
             </div>
           </>
         )}

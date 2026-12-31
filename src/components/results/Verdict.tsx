@@ -15,6 +15,9 @@ const SEVERITY_LABELS: Record<FindingSeverity, string> = {
   informational: 'Context',
 };
 
+/** The marks of the file map, in the colours of the severity badges. */
+const TALLY_SWATCHES = { critical: 'danger', priority: 'caution', review: 'review' } as const;
+
 const RULE_GROUPS: readonly [string, readonly string[]][] = [
   ['High-risk findings', RULE_DESCRIPTIONS.critical],
   ['Priority findings', RULE_DESCRIPTIONS.priority],
@@ -93,6 +96,12 @@ export function Verdict({ assessment, children }: VerdictProps) {
     significant.filter(
       (other) => coveredIds.has(other.id) && (COVERED_BY[finding.id] ?? []).includes(other.id),
     );
+  const tally = (['critical', 'priority', 'review'] as const)
+    .map((severity) => ({
+      severity,
+      count: shown.filter((finding) => finding.severity === severity).length,
+    }))
+    .filter(({ count }) => count > 0);
   const highRisk = assessment.level === 'high-risk';
   const dangers = assessment.interpretations.filter(
     (interpretation) => interpretation.status === 'danger',
@@ -112,6 +121,16 @@ export function Verdict({ assessment, children }: VerdictProps) {
         <p className="verdict__advice" data-testid="assessment-advice">
           {assessment.advice}
         </p>
+        {tally.length > 0 && (
+          <ul className="verdict__tally" aria-label="Findings by severity">
+            {tally.map(({ severity, count }) => (
+              <li key={severity}>
+                <span className={`swatch swatch--${TALLY_SWATCHES[severity]}`} aria-hidden="true" />
+                {count} {SEVERITY_LABELS[severity].toLowerCase()}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {children !== undefined && <div className="verdict__map">{children}</div>}
       <div className="verdict__evidence">

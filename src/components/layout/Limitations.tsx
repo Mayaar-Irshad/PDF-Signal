@@ -1,7 +1,7 @@
 /** What a result means and what it does not. */
 export function Limitations() {
   return (
-    <section className="about__part" aria-labelledby="limitations-heading">
+    <section className="about__part about__part--sheet" aria-labelledby="limitations-heading">
       <h2 id="limitations-heading" className="about__title">
         What a static scan can and cannot tell you
       </h2>

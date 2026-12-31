@@ -67,12 +67,18 @@ export function PdfDropzone({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      <svg className="dropzone__icon" viewBox="0 0 48 60" aria-hidden="true" focusable="false">
+        <path className="dropzone__page" d="M2 2h30l14 14v42H2z" />
+        <path className="dropzone__fold" d="M32 2v14h14" />
+        <path className="dropzone__arrow" d="M24 24v22m-9-9 9 9 9-9" />
+      </svg>
       <div className="dropzone__text">
         <h2 id={`${hintId}-title`} className="dropzone__title">
           {active ? 'Drop to scan' : 'Drop PDFs here'}
         </h2>
         <p id={hintId} className="dropzone__hint">
-          One or many, up to {formatBytes(maxFileSizeBytes)} each. They stay on this device.
+          <span>One or many, up to {formatBytes(maxFileSizeBytes)} each.</span>{' '}
+          <span>They stay on this device.</span>
         </p>
         {dropError !== null && (
           <p className="dropzone__error" role="alert">

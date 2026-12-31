@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { useEffect, useRef, type Ref } from 'react';
 import type { AnalysisResult } from '../../features/pdf-analysis/hooks/usePdfAnalysis';
 import type { DownloadOutcome } from '../../features/pdf-analysis/reports/exportJsonReport';
 import type { ValidationIssue } from '../../features/pdf-analysis/validation/validatePdfFile';
@@ -49,6 +49,15 @@ export function ScanResults({
     { id: 'section-report', label: 'Report', shown: true },
   ].filter((section) => section.shown);
   const visible = useVisibleSection(sections.map((section) => section.id));
+  const navRef = useRef<HTMLUListElement>(null);
+  // On narrow windows the list is one line that scrolls sideways; keep the current entry in view.
+  useEffect(() => {
+    const list = navRef.current;
+    const current = list?.querySelector<HTMLElement>('[aria-current]');
+    if (list && current) {
+      list.scrollLeft = current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2;
+    }
+  }, [visible]);
   const { header } = scan;
 
   return (
@@ -65,9 +74,14 @@ export function ScanResults({
             {Math.max(1, Math.round(scan.durationMs + (scan.deep?.durationMs ?? 0)))} ms
           </p>
         </div>
-        <button type="button" className="button" onClick={onReset}>
-          {resetLabel}
-        </button>
+        <div className="button-row">
+          <a className="button" href="#section-report">
+            Go to report
+          </a>
+          <button type="button" className="button button--primary" onClick={onReset}>
+            {resetLabel}
+          </button>
+        </div>
       </div>
       <UploadValidationMessage issues={uploadNotes} fileName={file.name} />
       <Verdict assessment={assessment}>
@@ -81,7 +95,7 @@ export function ScanResults({
       </Verdict>
       <div className="results__body">
         <nav className="section-nav" aria-label="Result sections">
-          <ul>
+          <ul ref={navRef}>
             {sections.map((section) => (
               <li key={section.id}>
                 <a
