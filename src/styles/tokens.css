@@ -30,12 +30,24 @@
     U+A720-A7FF;
 }
 
+/* The words of the file format itself: keywords, names and hashes. */
+@font-face {
+  font-family: 'Martian Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+  src: url('@fontsource-variable/martian-mono/files/martian-mono-latin-wdth-normal.woff2')
+    format('woff2');
+}
+
 :root {
   color-scheme: light dark;
 
   --font-sans: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
   --font-mono:
-    ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+    'Martian Mono', ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace;
 
   /* The width of the one typeface carries the hierarchy. */
   --width-display: 116%;
@@ -46,8 +58,9 @@
   --text-md: 1rem;
   --text-lg: 1.1875rem;
   --text-xl: 1.625rem;
-  --text-2xl: clamp(1.75rem, 1.1rem + 2.4vw, 2.75rem);
-  --text-3xl: clamp(2.6rem, 0.8rem + 4.6vw, 5rem);
+  --text-title: clamp(1.625rem, 1.3rem + 1.1vw, 2.125rem);
+  --text-2xl: clamp(1.875rem, 1rem + 3vw, 3.25rem);
+  --text-3xl: clamp(2.7rem, 0.7rem + 5.4vw, 5.5rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -69,7 +82,9 @@
   --color-sheet: #ffffff;
   --color-text: #141b45;
   --color-muted: #4e5782;
-  --color-line: #d8deef;
+  --color-line: #d5dbec;
+  /* Opens a list or a table, like the thick rule of a printed form. */
+  --color-rule: #141b45;
   --color-control: #7681b0;
   --color-primary: #2438c4;
   --color-primary-strong: #18289a;
@@ -112,7 +127,10 @@
   --mark-context: #ffffff;
   --mark-edge: #141b45;
 
-  --shadow-page: 0 1px 2px rgb(20 27 69 / 0.16), 0 1.5rem 2.75rem -1rem rgb(20 27 69 / 0.42);
+  --shadow-page:
+    0 1px 1px rgb(12 18 62 / 0.14), 0 0.375rem 0.75rem -0.25rem rgb(12 18 62 / 0.2),
+    0 1.75rem 2.5rem -1.25rem rgb(12 18 62 / 0.36);
+  --shadow-small: 0 1px 1px rgb(12 18 62 / 0.12), 0 0.375rem 0.625rem -0.25rem rgb(12 18 62 / 0.24);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -122,6 +140,7 @@
     --color-text: #eceffd;
     --color-muted: #aeb8e4;
     --color-line: #2a346a;
+    --color-rule: #8b97d6;
     --color-control: #7f8bc8;
     --color-primary: #b3beff;
     --color-primary-strong: #d2d9ff;
@@ -146,6 +165,7 @@
     --map-page: #e9edfb;
     --map-structure: #bcc8f0;
 
-    --shadow-page: 0 1px 2px rgb(0 0 0 / 0.4), 0 1.5rem 2.75rem -1rem rgb(0 0 0 / 0.7);
+    --shadow-page: 0 1px 2px rgb(0 0 0 / 0.4), 0 1.5rem 2.5rem -1rem rgb(0 0 0 / 0.6);
+    --shadow-small: 0 1px 2px rgb(0 0 0 / 0.4), 0 0.375rem 0.625rem -0.25rem rgb(0 0 0 / 0.5);
   }
 }

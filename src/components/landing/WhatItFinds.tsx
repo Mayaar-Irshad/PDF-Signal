@@ -58,8 +58,8 @@ export function WhatItFinds() {
             <div>
               <code className="finds__name">{name}</code>
               <h3>{title}</h3>
-              <p>{text}</p>
             </div>
+            <p>{text}</p>
           </li>
         ))}
       </ul>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AppFooter } from '../components/layout/AppFooter';
-import { SecurityPattern } from '../components/brand/SecurityPattern';
+import { Rosette } from '../components/brand/Rosette';
 import { AppHeader } from '../components/layout/AppHeader';
 import { GUIDES, type GuideInfo } from './guideList';
 
@@ -19,7 +19,7 @@ export function GuidePage({ guide, children }: GuidePageProps) {
       <AppHeader onBrand homeHref="../" />
       <main id="main" className="app-main" tabIndex={-1}>
         <div className="guide-hero">
-          <SecurityPattern className="security-pattern--fade" />
+          <Rosette className="rosette--guide" />
           <h1 className="guide__title">{guide.heading}</h1>
           <p className="guide__lead">{guide.summary}</p>
           <p>

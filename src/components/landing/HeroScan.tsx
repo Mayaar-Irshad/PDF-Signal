@@ -23,7 +23,10 @@ const NOTES = [
 const CELL = 10;
 const MARGIN = 14;
 const PAGE_WIDTH = 268;
-const NOTE_X = 300;
+const TAG_X = 284;
+const TAG_WIDTH = 164;
+const TAG_HEIGHT = 46;
+const NOTE_X = TAG_X + 16;
 
 /** A made-up file being scanned: what PDF Signal does, shown instead of described. */
 export function HeroScan() {
@@ -31,7 +34,7 @@ export function HeroScan() {
     <figure className="hero-scan" aria-labelledby="hero-scan-caption">
       <svg
         className="hero-scan__drawing"
-        viewBox="0 0 470 376"
+        viewBox="0 0 448 368"
         aria-hidden="true"
         focusable="false"
       >
@@ -48,11 +51,21 @@ export function HeroScan() {
                 className={`hero-note__line hero-note__line--${note.tone}`}
                 d={`M${x} ${y}H${PAGE_WIDTH}`}
               />
-              <path className="hero-note__line" d={`M${PAGE_WIDTH} ${y}H${NOTE_X - 8}`} />
-              <text className="hero-note__name" x={NOTE_X} y={y + 4}>
+              <path
+                className={`hero-note__line hero-note__line--${note.tone}`}
+                d={`M${PAGE_WIDTH} ${y}H${TAG_X}`}
+              />
+              <rect
+                className="hero-note__tag"
+                x={TAG_X}
+                y={y - TAG_HEIGHT / 2}
+                width={TAG_WIDTH}
+                height={TAG_HEIGHT}
+              />
+              <text className="hero-note__name" x={NOTE_X} y={y - 3}>
                 {note.name}
               </text>
-              <text className="hero-note__text" x={NOTE_X} y={y + 21}>
+              <text className="hero-note__text" x={NOTE_X} y={y + 14}>
                 {note.text}
               </text>
             </g>

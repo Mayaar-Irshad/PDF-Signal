@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeBatch, isPending } from '../components/batch/batchOrder';
 import { BatchResults } from '../components/batch/BatchResults';
-import { SecurityPattern } from '../components/brand/SecurityPattern';
+import { Rosette } from '../components/brand/Rosette';
 import { AppFooter } from '../components/layout/AppFooter';
 import { AppHeader } from '../components/layout/AppHeader';
 import { GuideLinks } from '../components/landing/GuideLinks';
@@ -251,7 +251,7 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
         {showUpload && (
           <>
             <div className="landing">
-              <SecurityPattern className="security-pattern--fade" />
+              <Rosette className="rosette--hero" />
               <section className="landing__intro" aria-labelledby="hero-title">
                 <h1 id="hero-title" className="landing__title">
                   {APP_CONFIG.tagline}
@@ -277,7 +277,7 @@ export function App({ createScanClient = createReadyScanClient, download }: AppP
             <WhatItFinds />
             <GuideLinks />
             <div className="about">
-              <SecurityPattern className="security-pattern--fade" />
+              <Rosette className="rosette--about" />
               <PrivacyNotice />
               <Limitations />
             </div>
