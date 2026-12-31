@@ -58,6 +58,10 @@
     appearance: auto;
   }
 
+  .select::after {
+    display: none;
+  }
+
   .section-nav a[aria-current] {
     text-decoration: underline;
   }
