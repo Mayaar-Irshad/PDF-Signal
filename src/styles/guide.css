@@ -10,30 +10,28 @@
   color: var(--color-on-brand);
 }
 
-.guide-hero > .security-pattern {
-  z-index: -1;
-}
-
 .guide-hero :focus-visible {
   outline-color: #ffffff;
 }
 
 .guide__title {
-  max-width: 20ch;
+  max-width: 19ch;
   font-size: var(--text-2xl);
   font-weight: 800;
   font-stretch: var(--width-display);
-  line-height: 1.04;
-  letter-spacing: -0.015em;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 .guide__lead {
-  max-width: 58ch;
+  max-width: 52ch;
   color: var(--color-on-brand-soft);
   font-size: var(--text-lg);
+  line-height: 1.55;
 }
 
 .guide__action {
+  margin-top: var(--space-2);
   border-color: #ffffff;
   background: #ffffff;
   color: #2438c4;
@@ -61,6 +59,8 @@
   display: grid;
   gap: var(--space-4);
   padding-top: var(--space-6);
+  font-size: 1.0625rem;
+  line-height: 1.65;
 }
 
 .guide > *,
@@ -72,11 +72,9 @@
   position: sticky;
   top: var(--space-5);
   align-self: start;
-  margin-top: var(--space-7);
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sheet);
-  background: var(--color-sheet);
+  margin-top: calc(var(--space-6) + var(--space-5) + 0.35rem);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--color-rule);
 }
 
 .guide-more h2 {
@@ -93,6 +91,7 @@
 
 .guide-more a {
   font-weight: 600;
+  text-decoration-thickness: 1px;
 }
 
 @media (max-width: 960px) {
@@ -106,14 +105,55 @@
 }
 
 .guide h2 {
+  margin-top: var(--space-6);
+  font-size: var(--text-title);
+  font-weight: 760;
+  font-stretch: 110%;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.guide > h2:first-child {
   margin-top: var(--space-5);
-  font-size: var(--text-xl);
-  font-weight: 750;
-  font-stretch: 108%;
+}
+
+/* Steps are followed one after the other, so their numbers lead. */
+.guide > ol {
+  gap: 0;
+  padding: 0;
+  border-top: 2px solid var(--color-rule);
+  counter-reset: step;
+  list-style: none;
+}
+
+.guide > ol > li {
+  position: relative;
+  padding: var(--space-4) 0 var(--space-4) 3.5rem;
+  border-bottom: 1px solid var(--color-line);
+  counter-increment: step;
+}
+
+.guide > ol > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0.7rem;
+  left: 0;
+  color: var(--color-primary);
+  font-size: 2rem;
+  font-weight: 760;
+  font-stretch: var(--width-display);
+  line-height: 1.1;
+}
+
+.guide__terms > div {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
 }
 
 .guide ul,
-.guide ol,
 .guide__terms,
 .guide__group {
   display: grid;
@@ -132,7 +172,8 @@
 .guide__table {
   overflow-x: auto;
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-sheet);
+  border-top: 2px solid var(--color-rule);
+  border-radius: 0 0 var(--radius-mark) var(--radius-mark);
   background: var(--color-sheet);
 }
 
@@ -171,14 +212,14 @@
 
 .guide-links {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-6);
   padding-top: var(--space-8);
 }
 
 .guide-links__list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: var(--space-4);
+  gap: var(--space-6);
   padding: 0;
   list-style: none;
 }
@@ -186,15 +227,18 @@
 /* The whole card is the link. */
 .guide-links__list li {
   position: relative;
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sheet);
-  background: var(--color-sheet);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--color-rule);
   transition: border-color 120ms;
 }
 
 .guide-links__list li:hover {
   border-color: var(--color-primary);
+}
+
+.guide-links__list li:hover a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
 }
 
 .guide-links__list a {
@@ -213,4 +257,14 @@
 
 .guide-links__list p {
   color: var(--color-muted);
+}
+
+@media (max-width: 720px) {
+  .guide__terms > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guide > ol > li {
+    padding-left: 2.75rem;
+  }
 }

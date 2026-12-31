@@ -34,6 +34,8 @@ h4 {
 
 h3 {
   font-size: var(--text-lg);
+  font-weight: 680;
+  letter-spacing: -0.005em;
 }
 
 h4 {
@@ -67,7 +69,9 @@ a {
 code,
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.9em;
+  font-size: 0.8125em;
+  font-stretch: 87.5%;
+  letter-spacing: -0.02em;
 }
 
 button,
@@ -85,6 +89,29 @@ table {
 
 details > summary {
   cursor: pointer;
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron that turns when its text is open. */
+details > summary::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: 0 0.75rem 0.15em 0.2rem;
+  border: solid currentcolor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+  transition: rotate 160ms;
+}
+
+details[open] > summary::before {
+  rotate: 135deg;
 }
 
 .muted {

@@ -52,4 +52,13 @@
   .swatch {
     border: 1px solid CanvasText;
   }
+
+  .checkbox input,
+  .field select {
+    appearance: auto;
+  }
+
+  .section-nav a[aria-current] {
+    text-decoration: underline;
+  }
 }

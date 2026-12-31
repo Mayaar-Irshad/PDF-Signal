@@ -284,7 +284,8 @@ changes with `npm run build && npm run preview`.
 | CI and hosting | GitHub Actions (SHA-pinned actions), GitHub Pages or any static host                     |
 
 The only runtime dependencies are `react` and `react-dom`. The interface is set in
-[Archivo](https://github.com/Omnibus-Type/Archivo), which is bundled with the app.
+[Archivo](https://github.com/Omnibus-Type/Archivo) and
+[Martian Mono](https://github.com/evilmartians/mono), which are bundled with the app.
 
 ## Project structure
 
@@ -360,5 +361,6 @@ host works too: upload the contents of `dist/`.
 PDF Signal is released under the [MIT licence](LICENSE). It is an independent implementation
 inspired by, and verified against, [PDFiD](https://blog.didierstevens.com/programs/pdf-tools/)
 by Didier Stevens, whose source code is in the public domain. No pdfid.py code is included, and
-PDF Signal is not affiliated with or endorsed by its author. The Archivo typeface is licensed under
-the [SIL Open Font License 1.1](public/licenses/archivo-OFL.txt).
+PDF Signal is not affiliated with or endorsed by its author. The bundled
+typefaces are licensed under the SIL Open Font License 1.1: [Archivo](public/licenses/archivo-OFL.txt)
+and [Martian Mono](public/licenses/martian-mono-OFL.txt).

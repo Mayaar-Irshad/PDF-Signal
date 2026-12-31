@@ -162,8 +162,8 @@ bounded throughout (`engine/deepScan.ts`, `pdfObjects.ts`, `streamFilters.ts`,
 ### Supply chain
 
 - Runtime dependencies: `react` and `react-dom` (and their dependency `scheduler`). No analytics,
-  telemetry, remote fonts, CDNs or third-party scripts. The Archivo typeface comes from a
-  development dependency and is served with the app.
+  telemetry, remote fonts, CDNs or third-party scripts. The typefaces come from
+  development dependencies and are served with the app.
 - `package-lock.json` pins every package with an integrity hash; CI installs with `npm ci`.
 - GitHub Actions are pinned to full commit SHAs, workflows request read-only permissions
   (Pages deployment adds `pages: write` and `id-token: write` to the deploy job only), and
