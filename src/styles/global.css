@@ -63,7 +63,12 @@ ol {
 
 a {
   color: var(--color-primary);
-  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
 }
 
 code,
@@ -88,6 +93,8 @@ table {
 }
 
 details > summary {
+  position: relative;
+  padding-left: 1.25rem;
   cursor: pointer;
   list-style: none;
 }
@@ -99,11 +106,11 @@ details > summary::-webkit-details-marker {
 /* A chevron that turns when its text is open. */
 details > summary::before {
   content: '';
-  display: inline-block;
-  flex: none;
+  position: absolute;
+  left: 0;
   width: 0.45rem;
   height: 0.45rem;
-  margin: 0 0.75rem 0.15em 0.2rem;
+  margin-top: calc(0.8em - 0.225rem);
   border: solid currentcolor;
   border-width: 2px 2px 0 0;
   rotate: 45deg;
@@ -152,12 +159,13 @@ details[open] > summary::before {
   translate: 0 1px;
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   border-color: var(--color-primary);
   background: var(--color-selected);
 }
 
-.button:disabled {
+.button:disabled,
+.button:disabled:hover {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -168,7 +176,7 @@ details[open] > summary::before {
   color: var(--color-on-primary);
 }
 
-.button--primary:hover {
+.button--primary:hover:not(:disabled) {
   background: var(--color-primary-strong);
   border-color: var(--color-primary-strong);
 }

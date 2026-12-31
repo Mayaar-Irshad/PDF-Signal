@@ -48,6 +48,7 @@
   font-size: var(--text-lg);
   font-weight: 800;
   font-stretch: var(--width-display);
+  line-height: 1.2;
 }
 
 .app-header__promise {
@@ -119,6 +120,12 @@
 
 .app-footer a {
   color: #ffffff;
+  text-decoration-color: rgb(255 255 255 / 0.5);
+  transition: text-decoration-color 120ms;
+}
+
+.app-footer a:hover {
+  text-decoration-color: currentcolor;
 }
 
 .app-footer :focus-visible {
@@ -163,6 +170,13 @@
 .about .rosette-area,
 .guide-hero .rosette-area {
   mask-image: linear-gradient(90deg, transparent 43%, #000 60%);
+}
+
+.landing .rosette-area,
+.guide-hero .rosette-area {
+  mask-image:
+    linear-gradient(90deg, transparent 43%, #000 60%), linear-gradient(transparent, #000 45%);
+  mask-composite: intersect;
 }
 
 .rosette--hero {
@@ -241,7 +255,8 @@
 }
 
 .landing .validation {
-  max-width: 36rem;
+  max-width: 42rem;
+  margin-top: var(--space-3);
   color: var(--color-text);
 }
 
@@ -543,9 +558,9 @@
   width: 100%;
   height: auto;
   background: var(--map-page);
-  box-shadow:
-    0 0 0 1px var(--color-line),
-    var(--shadow-small);
+  outline: 1px solid var(--color-line);
+  outline-offset: -1px;
+  box-shadow: var(--shadow-small);
 }
 
 .finds__list h3 {
@@ -675,6 +690,10 @@
 .validation {
   display: grid;
   gap: var(--space-3);
+}
+
+.landing .validation + .dropzone {
+  margin-top: 0;
 }
 
 .validation__box {
@@ -814,7 +833,7 @@
 
 .verdict__pattern {
   /* Strong at the right edge, gone behind the text. */
-  mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / 0.25) 30%, transparent 45% 58%, #000 88%);
+  mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / 0.25) 30%, transparent 45% 68%, #000 94%);
   opacity: 0.26;
 }
 
@@ -825,6 +844,20 @@
   font-stretch: var(--width-display);
   line-height: 1;
   letter-spacing: -0.03em;
+}
+
+/* The longest headline: a little smaller, it needs two lines instead of three. */
+.verdict--multiple .verdict__headline {
+  max-width: none;
+  font-size: min(var(--text-2xl), 3rem);
+}
+
+/* It also reaches the right edge, so the waves start below it. */
+.verdict--multiple .verdict__pattern {
+  mask-image:
+    linear-gradient(90deg, #000, rgb(0 0 0 / 0.25) 30%, transparent 45% 68%, #000 94%),
+    linear-gradient(90deg, #000 30%, transparent 32%), linear-gradient(transparent 42%, #000 70%);
+  mask-composite: intersect, add;
 }
 
 .verdict__advice {
@@ -951,6 +984,10 @@
   gap: var(--space-3);
 }
 
+.finding__evidence code {
+  font-size: 0.875em;
+}
+
 .evidence-chip {
   display: inline-block;
   margin-right: var(--space-2);
@@ -983,7 +1020,7 @@
 
 .indicator-card__more > summary {
   width: fit-content;
-  padding: var(--space-1) 0;
+  padding-block: var(--space-1);
 }
 
 /* Closed texts form a ruled list, and the whole line opens one. */
@@ -996,7 +1033,13 @@
 }
 
 .disclosure > summary {
-  padding: 0.8rem 0;
+  padding-block: 0.8rem;
+  text-wrap: balance;
+}
+
+/* A section that starts with them opens with the same thick rule as a table. */
+.section-heading + .disclosure {
+  border-top: 2px solid var(--color-rule);
 }
 
 /* The edge of a sheet, or the end of a section, already draws the line. */
@@ -1020,8 +1063,24 @@
 .disclosure__body {
   display: grid;
   gap: var(--space-3);
-  max-width: 78ch;
   padding-bottom: var(--space-5);
+}
+
+.disclosure__body > :not(.table-scroll, .stat-table, article),
+.disclosure__body li {
+  max-width: 78ch;
+}
+
+.disclosure__body h4 {
+  margin-bottom: var(--space-1);
+}
+
+.disclosure__body li::marker,
+.note li::marker,
+.compatibility-notes li::marker,
+.target-list li::marker,
+.deep-analysis__notes li::marker {
+  color: var(--color-primary);
 }
 
 /* The map of the file */
@@ -1141,6 +1200,7 @@
 .map-panel__legend {
   display: grid;
   gap: var(--space-1);
+  padding-inline: var(--space-2);
   color: var(--color-muted);
 }
 
@@ -1162,6 +1222,7 @@
   background: none;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms;
 }
 
 .map-keyword:hover,
@@ -1260,6 +1321,7 @@
   color: var(--color-muted);
   font-weight: 500;
   text-decoration: none;
+  transition: color 120ms;
 }
 
 /* The place you are at carries the same mark as a place on the map. */
@@ -1274,6 +1336,10 @@
 
 .section-nav a:hover {
   color: var(--color-primary);
+}
+
+.section-nav a:hover::before {
+  border-color: var(--color-control);
 }
 
 .section-nav a[aria-current] {
@@ -1346,6 +1412,10 @@
   letter-spacing: 0;
 }
 
+.facts--compact {
+  border-bottom: 0;
+}
+
 /* File details: a form with the label beside each value. */
 .scan-summary .facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1415,17 +1485,38 @@
 }
 
 .field select {
+  width: 100%;
   min-width: 10rem;
-  padding-right: 2.25rem;
+  padding-right: 2.5rem;
   appearance: none;
-  background:
-    linear-gradient(45deg, transparent 50%, var(--color-primary) 50%) right 1.15rem center / 0.4rem
-      0.4rem,
-    linear-gradient(-45deg, transparent 50%, var(--color-primary) 50%) right 0.75rem center / 0.4rem
-      0.4rem,
-    var(--color-sheet);
-  background-repeat: no-repeat;
   cursor: pointer;
+}
+
+.field input,
+.field select {
+  transition: border-color 120ms;
+}
+
+.field input:hover,
+.field select:hover {
+  border-color: var(--color-primary);
+}
+
+.select {
+  position: relative;
+}
+
+.select::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.35rem);
+  right: 1rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--color-primary);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  pointer-events: none;
 }
 
 .field input::placeholder {
@@ -1453,6 +1544,9 @@
   border-radius: var(--radius-mark);
   background: var(--color-sheet);
   cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
 }
 
 .checkbox input::before {
@@ -1564,6 +1658,30 @@
   line-height: 1.4;
 }
 
+.keyword-table thead th:first-child {
+  padding-left: 2.125rem;
+}
+
+.keyword-label {
+  text-wrap: balance;
+}
+
+/* The warning sign keeps its place beside a text of several lines. */
+.actions-table td:has(.inline-warning) {
+  position: relative;
+  padding-left: 2.25rem;
+}
+
+.actions-table td .inline-warning {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+}
+
+.automatic-badge {
+  margin-left: var(--space-1);
+}
+
 .is-zero {
   color: var(--color-muted);
 }
@@ -1657,6 +1775,13 @@
   list-style: none;
 }
 
+.scanner-messages li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
 .indicator-grid {
   border: 1px solid var(--color-line);
   border-top: 2px solid var(--color-rule);
@@ -1676,12 +1801,13 @@
   border-top: 1px solid var(--color-line);
 }
 
+/* The link stays under its text while the explanation below it uses the full width. */
 .indicator-card__more {
-  grid-column: 2;
+  grid-column: 1 / -1;
 }
 
-.indicator-card__more[open] {
-  grid-column: 1 / -1;
+.indicator-card__more > summary {
+  margin-left: 15.5rem;
 }
 
 .indicator-card__title {
@@ -1708,6 +1834,7 @@
   padding-top: var(--space-2);
   font-size: var(--text-sm);
   line-height: 1.5;
+  padding-bottom: var(--space-2);
 }
 
 .explanation dt {
@@ -1748,7 +1875,7 @@
 
 /* The last step gets a sheet of its own. */
 .section.report-actions {
-  margin-top: var(--space-7);
+  margin-top: var(--space-3);
   padding: 2.25rem;
   border: 1px solid var(--color-line);
   border-top: 2px solid var(--color-rule);
@@ -1831,6 +1958,7 @@
   grid-template-columns: 2.75rem minmax(0, 1fr) auto;
   gap: 0 var(--space-4);
   padding: var(--space-3) var(--space-5) var(--space-3) var(--space-4);
+  transition: background-color 120ms;
 }
 
 /* A line that opens a file ends in an arrow head. */
@@ -1849,11 +1977,13 @@
   border-width: 2px 2px 0 0;
   translate: 0 -50%;
   rotate: 45deg;
-  transition: right 120ms;
+  transition:
+    translate 160ms,
+    border-color 160ms;
 }
 
 .batch-row:has(.batch-row__open):hover::after {
-  right: calc(var(--space-5) - 0.25rem);
+  translate: 0.25rem -50%;
   border-color: var(--color-primary);
 }
 
@@ -1902,6 +2032,7 @@
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  transition: color 120ms;
 }
 
 .batch-row:hover .batch-row__open {
@@ -2050,8 +2181,27 @@
     text-align: left;
   }
 
-  .samples__list {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  .dropzone,
+  .landing .validation {
+    max-width: none;
+  }
+
+  /* Three narrow columns: each text goes below its page. */
+  .sample-button {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .sample-button__page {
+    width: 6.25rem;
+  }
+
+  .col-category {
+    display: none;
+  }
+
+  .keyword-table .num {
+    padding-inline: 0.7rem;
   }
 
   .about,
@@ -2065,8 +2215,9 @@
 
   .results__body {
     gap: var(--space-6);
-    margin-top: var(--space-6);
-    padding-top: var(--space-5);
+    margin-top: var(--space-5);
+    padding-top: 0;
+    border-top: 0;
   }
 
   /* One line that stays at the top and scrolls sideways. */
@@ -2074,7 +2225,7 @@
     top: 0;
     z-index: 5;
     margin-inline: calc(50% - 50vw);
-    border-bottom: 1px solid var(--color-line);
+    border-block: 1px solid var(--color-line);
     background: var(--color-ground);
   }
 
@@ -2083,7 +2234,7 @@
     display: flex;
     gap: var(--space-1);
     overflow-x: auto;
-    padding: var(--space-2) var(--gutter);
+    padding: var(--space-2) calc(var(--gutter) - 0.35rem);
     scrollbar-width: none;
   }
 
@@ -2119,8 +2270,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .samples__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .sample-button {
     grid-template-columns: 5rem minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+
+  .sample-button__page {
+    width: auto;
+  }
+
+  /* On the guides the drawing stays below the text instead of behind it. */
+  .guide-hero .rosette-area {
+    mask-image:
+      linear-gradient(90deg, transparent 25%, #000 70%), linear-gradient(transparent 62%, #000);
   }
 
   .finds__list li {
@@ -2159,7 +2325,7 @@
     font-size: 14.5px;
   }
 
-  .verdict__pattern {
+  .verdict .verdict__pattern {
     mask-image: linear-gradient(transparent 20%, #000);
     opacity: 0.14;
   }
@@ -2200,6 +2366,10 @@
     grid-area: 1 / 2;
   }
 
+  .actions-table tbody tr > :nth-child(n + 4) {
+    text-align: right;
+  }
+
   .actions-table tbody tr > :nth-child(5)::before {
     content: '× ';
   }
@@ -2223,11 +2393,18 @@
   /* Findings before the picture: the reason matters more on a small screen. */
   .verdict__map {
     order: 1;
-    width: min(100%, 20rem);
+  }
+
+  .map-panel > .file-map {
+    max-width: 17rem;
   }
 
   .finding {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finding > .badge {
+    margin-bottom: var(--space-1);
   }
 
   .finding > *,
@@ -2244,8 +2421,54 @@
     padding: var(--space-4);
   }
 
-  .indicator-card__more {
-    grid-column: 1;
+  .indicator-card__title {
+    margin-bottom: var(--space-1);
+  }
+
+  .indicator-card__more > summary {
+    margin-left: 0;
+  }
+
+  /* Buttons share the full width of the screen instead of ending anywhere. */
+  .button-row > *,
+  .results__intro .button {
+    flex: 1 1 auto;
+  }
+
+  .results__intro .button-row {
+    width: 100%;
+  }
+
+  .results__label {
+    display: block;
+  }
+
+  /* Of three, the main one gets a line of its own. */
+  .button-row > .button--primary:first-child:nth-last-child(n + 3) {
+    flex-basis: 100%;
+  }
+
+  .field {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .field input {
+    width: 100%;
+  }
+
+  .entropy-cell .entropy-bar {
+    width: 2rem;
+    margin-right: var(--space-3);
+  }
+
+  .stat-table th,
+  .stat-table td {
+    padding-inline: var(--space-3);
+  }
+
+  .stat-table tbody th {
+    white-space: nowrap;
   }
 
   .facts {
@@ -2290,11 +2513,24 @@
 
   .table-scroll th,
   .table-scroll td {
-    padding-inline: var(--space-3);
+    padding-inline: 0.4rem;
   }
 
-  .col-category {
-    display: none;
+  .table-scroll tr > :first-child,
+  .keyword-table thead th:first-child,
+  .actions-table tbody tr > * {
+    padding-left: var(--space-3);
+  }
+
+  .table-scroll tr > :last-child,
+  .actions-table tbody tr > * {
+    padding-right: var(--space-3);
+  }
+
+  .table-scroll thead th {
+    vertical-align: bottom;
+    line-height: 1.3;
+    white-space: normal;
   }
 
   .batch-row__level {
@@ -2306,6 +2542,73 @@
   .batch-row__thumbnail {
     grid-row: 1 / 4;
     align-self: start;
+  }
+}
+
+/* No room for a fifth column: the status goes into the free space under the counts. */
+@media (max-width: 720px) {
+  .keyword-table tr {
+    position: relative;
+  }
+
+  .keyword-table tbody tr {
+    height: 4.25rem;
+  }
+
+  .keyword-table thead .col-status {
+    position: absolute;
+    right: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .keyword-table tbody .col-status {
+    position: absolute;
+    top: 1.8rem;
+    right: 0;
+    border-bottom: 0;
+    background: none;
+  }
+
+  .keyword-table .col-status .badge--info,
+  .keyword-table .col-status .badge--informational {
+    padding-right: 0;
+  }
+
+  .keyword-table .status-absent > [aria-hidden] {
+    display: none;
+  }
+
+  .keyword-table tr > :nth-last-child(3) {
+    padding-right: var(--space-3);
+  }
+}
+
+/* The smallest phones: the numbers matter more than the bars beside them. */
+@media (max-width: 380px) {
+  .keyword-table .num {
+    padding-inline: 0.2rem;
+  }
+
+  .keyword-table thead th {
+    font-size: 0.75rem;
+  }
+
+  .verdict__tally li {
+    gap: 0.35rem;
+    padding-inline: 0.5rem;
+    font-size: var(--text-sm);
+  }
+
+  .entropy-cell .entropy-bar {
+    display: none;
+  }
+
+  .stat-table tbody th {
+    white-space: normal;
   }
 }
 
@@ -2323,7 +2626,9 @@
   .hash-value .button,
   .report-actions,
   .drop-overlay,
-  .app-header__promise {
+  .app-header__promise,
+  .app-footer__name,
+  .file-map__beam {
     display: none !important;
   }
 
@@ -2341,10 +2646,87 @@
     -webkit-print-color-adjust: exact;
   }
 
+  /* Grids break badly between pages: rows end up on top of each other. */
+  body,
+  #root,
+  .app-main,
+  .results,
+  .results__body,
+  .results__sections,
+  .verdict,
+  .verdict__evidence,
+  .findings,
+  .section,
+  .scan-summary .facts {
+    display: block;
+  }
+
+  .verdict > .verdict__evidence > * + *,
+  .results__sections > .section > * + * {
+    margin-top: var(--space-4);
+  }
+
+  .verdict__map,
+  .verdict__evidence,
+  .results__body {
+    margin-top: var(--space-5);
+  }
+
+  /* The map is small, with its list beside it. */
+  .map-panel {
+    display: flow-root;
+  }
+
+  .map-panel > .file-map {
+    float: left;
+    width: 11rem;
+    margin-right: var(--space-5);
+    box-shadow: none;
+    outline: 1px solid var(--color-line);
+  }
+
+  .map-panel > :not(.file-map) {
+    overflow: hidden;
+    margin-bottom: var(--space-2);
+  }
+
+  .disclosure + .disclosure {
+    margin-top: 0;
+    border-top: 0;
+  }
+
   .finding,
   .indicator-card,
-  .map-panel {
+  .map-panel,
+  .section-intro,
+  .deep-analysis__block,
+  .stat-group,
+  .facts__item,
+  .table-scroll tr {
     break-inside: avoid;
+  }
+
+  h2,
+  h3,
+  .section-heading,
+  .section-intro {
+    break-after: avoid;
+  }
+
+  .app-main {
+    padding-bottom: var(--space-5);
+  }
+
+  .app-footer {
+    gap: var(--space-2);
+    padding-block: var(--space-4);
+    background: none;
+    color: var(--color-muted);
+    break-inside: avoid;
+  }
+
+  .app-footer a {
+    color: inherit;
   }
 
   .table-scroll {

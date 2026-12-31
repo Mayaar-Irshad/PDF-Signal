@@ -122,16 +122,18 @@ export function KeywordResultsTable({
         </div>
         <div className="field">
           <label htmlFor={orderId}>Order</label>
-          <select
-            id={orderId}
-            value={order}
-            onChange={(event) => {
-              setOrder(event.currentTarget.value === 'pdfid' ? 'pdfid' : 'risk');
-            }}
-          >
-            <option value="risk">Risk first</option>
-            <option value="pdfid">PDFiD order</option>
-          </select>
+          <span className="select">
+            <select
+              id={orderId}
+              value={order}
+              onChange={(event) => {
+                setOrder(event.currentTarget.value === 'pdfid' ? 'pdfid' : 'risk');
+              }}
+            >
+              <option value="risk">Risk first</option>
+              <option value="pdfid">PDFiD order</option>
+            </select>
+          </span>
         </div>
         <label className="checkbox">
           <input
@@ -167,7 +169,9 @@ export function KeywordResultsTable({
               <th scope="col" className="col-category">
                 Category
               </th>
-              <th scope="col">Status</th>
+              <th scope="col" className="col-status">
+                Status
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -202,7 +206,7 @@ export function KeywordResultsTable({
                     <td className={hidden > 0 ? 'num num--alert' : 'num'}>{hidden}</td>
                   )}
                   <td className="col-category">{CATEGORY_LABELS[keyword.category]}</td>
-                  <td>
+                  <td className="col-status">
                     {status === 'absent' ? (
                       <span className="status-absent">
                         <span aria-hidden="true">—</span>
